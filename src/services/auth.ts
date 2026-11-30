@@ -43,6 +43,40 @@ export async function verifyLoginCode(email: string, code: string): Promise<{ ok
   return { ok: true, message: 'تم تسجيل الدخول' };
 }
 
+/**
+ * تسجيل الدخول من رابط البريد داخل التطبيق، دون فتح المتصفح.
+ * يدعم روابط Supabase التي تحتوي على token_hash أو access_token/refresh_token.
+ */
+export async function verifyLoginLink(link: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    const url = new URL(link.trim());
+    const tokenHash = url.searchParams.get('token_hash');
+    if (tokenHash) {
+      const rawType = url.searchParams.get('type') || 'email';
+      const allowedTypes = ['signup', 'invite', 'magiclink', 'recovery', 'email_change', 'email'] as const;
+      const type = allowedTypes.includes(rawType as (typeof allowedTypes)[number]) ? rawType : 'email';
+      const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: type as any });
+      if (error) return { ok: false, message: explain(error) };
+      return { ok: true, message: 'تم تسجيل الدخول من رابط البريد' };
+    }
+
+    const accessToken = url.hash.match(/(?:^|&)access_token=([^&]+)/)?.[1];
+    const refreshToken = url.hash.match(/(?:^|&)refresh_token=([^&]+)/)?.[1];
+    if (accessToken && refreshToken) {
+      const { error } = await supabase.auth.setSession({
+        access_token: decodeURIComponent(accessToken),
+        refresh_token: decodeURIComponent(refreshToken)
+      });
+      if (error) return { ok: false, message: explain(error) };
+      return { ok: true, message: 'تم تسجيل الدخول من رابط البريد' };
+    }
+
+    return { ok: false, message: 'الرابط لا يحتوي على رمز دخول صالح؛ انسخ الرابط كاملًا من رسالة البريد' };
+  } catch (error: any) {
+    return { ok: false, message: error?.message ? explain(error) : 'الصق رابط الدخول كاملًا كما وصل إلى بريدك' };
+  }
+}
+
 /** بعد الدخول: تعيين كلمة مرور جديدة معروفة لك من داخل التطبيق. */
 export async function setNewPassword(password: string): Promise<{ ok: boolean; message: string }> {
   if (password.length < 8) return { ok: false, message: 'كلمة المرور 8 أحرف على الأقل' };

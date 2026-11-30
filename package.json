@@ -1,7 +1,7 @@
 {
   "name": "qayd-lawyer-desk",
   "private": true,
-  "version": "1.8.8",
+  "version": "1.8.9",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
@@ -47,6 +47,8 @@
         "tar.gz"
       ],
       "category": "Office",
+      "desktopName": "qayd-lawyer-desk",
+      "executableName": "qayd-lawyer-desk",
       "icon": "public/icons/icon-512x512.png",
       "maintainer": "Mahmoud Abdelhamyd <mahmoud.abdelhamyd@gmail.com>",
       "synopsis": "نظام قيد لإدارة مكاتب المحاماة والقضايا",

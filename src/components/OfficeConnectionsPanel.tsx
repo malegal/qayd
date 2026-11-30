@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Cloud, FolderOpen, LogIn, LogOut, ShieldCheck, DatabaseBackup } from 'lucide-react';
-import { getAuthState, onAuthChange, signIn, signOut, signInFromLegacyBackup, sendLoginCode, verifyLoginCode, setNewPassword, AuthState } from '../services/auth';
+import { getAuthState, onAuthChange, signIn, signOut, signInFromLegacyBackup, sendLoginCode, verifyLoginCode, verifyLoginLink, setNewPassword, AuthState } from '../services/auth';
 import { buildBackupData } from '../services/backup';
 
 const DEFAULT_EMAIL = 'mahmoud.abdelhamyd@gmail.com';
@@ -16,6 +16,7 @@ export const OfficeConnectionsPanel: React.FC = () => {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
+  const [loginLink, setLoginLink] = useState('');
   const [newPw, setNewPw] = useState('');
   const [root, setRoot] = useState<string>('');
   const [bkMsg, setBkMsg] = useState('');
@@ -51,6 +52,17 @@ export const OfficeConnectionsPanel: React.FC = () => {
     setBusy(true); setMsg(null);
     try { const r = await verifyLoginCode(email, code); setMsg({ ok: r.ok, text: r.message }); if (r.ok) { setCode(''); setCodeSent(false); } }
     catch (err: any) { setMsg({ ok: false, text: 'تعذر الاتصال: ' + (err?.message || err) }); }
+    setBusy(false);
+  };
+  const doVerifyLink = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await verifyLoginLink(loginLink);
+      setMsg({ ok: r.ok, text: r.message });
+      if (r.ok) setLoginLink('');
+    } catch (err: any) {
+      setMsg({ ok: false, text: 'تعذر التحقق من الرابط: ' + (err?.message || err) });
+    }
     setBusy(false);
   };
   const doSetPassword = async () => {
@@ -140,6 +152,21 @@ export const OfficeConnectionsPanel: React.FC = () => {
                   <button type="button" disabled={busy || !code} onClick={doVerifyCode} className={`${btn} text-white bg-[#0B1A2A] disabled:opacity-60 shrink-0`}>تأكيد</button>
                 </div>
               )}
+              <div className="pt-1 space-y-1.5">
+                <p className="text-[0.6875rem] text-[#5A6472] leading-relaxed">
+                  إذا وصلك <strong>رابط</strong> بدل الرمز: لا تفتحه. انسخ الرابط من البريد والصقه هنا لفتح الجلسة داخل التطبيق.
+                </p>
+                <textarea
+                  className={`${input} h-16 py-2 resize-none`}
+                  dir="ltr"
+                  value={loginLink}
+                  onChange={(e) => setLoginLink(e.target.value)}
+                  placeholder="الصق رابط الدخول من البريد هنا"
+                />
+                <button type="button" disabled={busy || !loginLink.trim()} onClick={doVerifyLink} className={`${btn} w-full text-white bg-[#0B1A2A] disabled:opacity-60`}>
+                  دخول من الرابط الملصوق داخل التطبيق
+                </button>
+              </div>
             </div>
             <div className="pt-2 border-t border-[#E5E1D8] space-y-1">
               <p className="text-[0.6875rem] text-[#5A6472] leading-relaxed">
