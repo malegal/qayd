@@ -76,6 +76,8 @@ export default function App() {
   const [selectedFileIdForDrawer, setSelectedFileIdForDrawer] = useState<string | null>(null);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [newModalTab, setNewModalTab] = useState<'case' | 'service' | 'session' | 'deadline' | 'expense'>('case');
+  const [initialSessionCaseId, setInitialSessionCaseId] = useState<string | null>(null);
+  const [initialSessionRecordType, setInitialSessionRecordType] = useState<'upcoming' | 'historical'>('upcoming');
   const [isPrintBundleOpen, setIsPrintBundleOpen] = useState(false);
   const [printFileId, setPrintFileId] = useState<string | null>(null);
   const [printSheet, setPrintSheet] = useState<'daily_roll' | undefined>(undefined);
@@ -238,7 +240,17 @@ export default function App() {
 
   // Open New Modal with specific initial tab
   const handleOpenNewModal = (tab: 'case' | 'service' | 'session' | 'deadline' | 'expense' = 'case') => {
+    setInitialSessionCaseId(null);
+    setInitialSessionRecordType('upcoming');
     setNewModalTab(tab);
+    setIsNewModalOpen(true);
+  };
+
+  const handleOpenSessionSequence = (caseId: string) => {
+    if (!caseId) return;
+    setInitialSessionCaseId(caseId);
+    setInitialSessionRecordType('historical');
+    setNewModalTab('session');
     setIsNewModalOpen(true);
   };
 
@@ -377,6 +389,7 @@ export default function App() {
         expenses={expenses}
         documents={documents}
         onOpenPrintPack={handleOpenPrintBundle}
+        onOpenSessionSequence={handleOpenSessionSequence}
         onRefreshData={loadAllDatabaseData}
       />
 
@@ -385,10 +398,14 @@ export default function App() {
         isOpen={isNewModalOpen}
         onClose={() => {
           setIsNewModalOpen(false);
+          setInitialSessionCaseId(null);
+          setInitialSessionRecordType('upcoming');
           setPrefilledIntake(null);
           setPrefilledFee(null);
         }}
         initialTab={newModalTab}
+        initialCaseId={initialSessionCaseId}
+        initialSessionRecordType={initialSessionRecordType}
         prefilledIntake={prefilledIntake}
         prefilledFee={prefilledFee}
         cases={cases}

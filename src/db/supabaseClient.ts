@@ -45,15 +45,55 @@ const LEGAL_FILE_SYNC_COLUMNS = new Set([
   'client_name', 'client_phone', 'client_email', 'client_national_id',
   'client_address', 'description', 'responsible_user_id', 'opened_at',
   'closed_at', 'metadata', 'created_at', 'updated_at', 'client_role',
-  'opponent_name', 'opponent_role', 'opponent_phone', 'opponent_national_id',
-  'opponent_address', 'requested_work', 'required_documents', 'required_procedures',
-  'file_category', 'case_number', 'case_year', 'court_name', 'circuit', 'city',
-  'importance', 'alert_notes'
+  'opponent_name', 'opponent_role', 'file_category', 'case_number',
+  'case_year', 'court_name', 'circuit', 'city', 'importance', 'alert_notes'
+]);
+const CASE_SYNC_COLUMNS = new Set([
+  'id', 'office_id', 'client_name', 'client_phone', 'client_email', 'client_role',
+  'opponent_name', 'case_number', 'case_year', 'court_name', 'circuit', 'case_type',
+  'case_subject', 'case_code', 'created_at', 'client_address', 'opponent_phone',
+  'opponent_address', 'client_national_id', 'opponent_national_id', 'opponent_email',
+  'opponent_role', 'legal_file_id', 'proceeding_type', 'category', 'importance',
+  'alert_notes', 'city', 'status', 'case_title', 'title', 'notes', 'case_first_session_date',
+  'first_session_date', 'case_stage', 'case_city', 'case_importance', 'case_alert_notes',
+  'case_notes', 'judgment_date', 'judgment_summary', 'judgment_text', 'judgment_type',
+  'main_file_code', 'main_file_id', 'stage_kind', 'stage_name', 'stage_status', 'stage_order',
+  'stage_type', 'stage_notes', 'parent_stage_id', 'root_stage_id', 'updated_at'
+]);
+const SESSION_SYNC_COLUMNS = new Set([
+  'id', 'office_id', 'case_id', 'session_date', 'case_status', 'decision', 'created_at',
+  'updated_at', 'proceeding_id', 'legal_file_id', 'court_name', 'circuit', 'city', 'required_action',
+  'responsible_user_id', 'followup_date', 'notes', 'responsible_name', 'session_status',
+  'stage_id', 'main_file_code', 'main_file_id'
 ]);
 function pick(obj: any, cols: Set<string>) {
   const out: any = {};
   for (const [k, v] of Object.entries(obj || {})) if (cols.has(k)) out[k] = v;
   return out;
+}
+
+function mapCasePayload(source: any) {
+  const payload = pick(source, CASE_SYNC_COLUMNS);
+  payload.proceeding_type = payload.proceeding_type || source.stage_kind || 'first_instance';
+  payload.importance = payload.importance || 'normal';
+  payload.case_code = payload.case_code || payload.main_file_code || payload.id;
+  return payload;
+}
+
+function mapSessionPayload(source: any) {
+  const payload = pick(source, SESSION_SYNC_COLUMNS);
+  const status = String(source.case_status || '');
+  payload.session_status = source.session_status || (
+    /حكم|محجوز/.test(status) ? 'judged' : /شطب/.test(status) ? 'struck' : /موقوف/.test(status) ? 'closed' : /مؤجل/.test(status) ? 'adjourned' : 'new'
+  );
+  return payload;
+}
+
+function mapLegalFilePayload(source: any) {
+  const payload = pick(source, LEGAL_FILE_SYNC_COLUMNS);
+  if (payload.file_type === 'procedural') payload.file_type = 'government_service';
+  payload.metadata = payload.metadata || {};
+  return payload;
 }
 
 const TABLE_FOR_OP: Record<string, string> = {
@@ -79,8 +119,9 @@ export async function syncLocalToSupabase(): Promise<{ synced: number; error: st
       const table = TABLE_FOR_OP[op.operation];
       if (!table) { failures.push(`عملية غير مدعومة: ${op.operation}`); continue; }
       let payload = op.data;
-      if (table === 'sessions') { const { roll, ...rest } = payload || {}; payload = rest; } // الرول محلي فقط
-      if (table === 'legal_files') payload = pick(payload, LEGAL_FILE_SYNC_COLUMNS); // أعمدة الخادم فقط
+      if (table === 'sessions') payload = mapSessionPayload(payload); // الرول ووقت الجلسة محليان فقط
+      if (table === 'cases') payload = mapCasePayload(payload);
+      if (table === 'legal_files') payload = mapLegalFilePayload(payload); // أعمدة الخادم الفعلية فقط
       let { error } = await supabase.from(table).upsert([payload], { onConflict: 'id' });
       if (error && table === 'cases' && /column|schema cache/i.test(error.message || '')) {
         // خادم أقدم دون أعمدة المراحل: نعيد المحاولة بدونها (كما في التطبيق السابق)

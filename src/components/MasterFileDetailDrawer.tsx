@@ -58,6 +58,7 @@ interface MasterFileDetailDrawerProps {
   expenses: ExpenseRecord[];
   documents: CaseDocument[];
   onOpenPrintPack: (fileId: string) => void;
+  onOpenSessionSequence: (caseId: string) => void;
   onRefreshData: () => void;
 }
 
@@ -73,6 +74,7 @@ export const MasterFileDetailDrawer: React.FC<MasterFileDetailDrawerProps> = ({
   expenses,
   documents,
   onOpenPrintPack,
+  onOpenSessionSequence,
   onRefreshData
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'stages' | 'sessions' | 'documents' | 'parties' | 'finance'>('overview');
@@ -533,9 +535,21 @@ export const MasterFileDetailDrawer: React.FC<MasterFileDetailDrawerProps> = ({
                       تسلسل الجلسات كخط زمني قضائي ({fileSessions.length} جلسة):
                     </span>
                   </div>
-                  <span className="text-xs text-[#5A6472]">
-                    تتبع قرارات المحكمة من الجلسة الافتتاحية وحتى الآن
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-[#5A6472] hidden md:inline">
+                      تتبع قرارات المحكمة من الجلسة الافتتاحية وحتى الآن
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSessionSequence(fileStages[0]?.id || '')}
+                      disabled={!fileStages[0]}
+                      className="px-2.5 py-1.5 text-xs font-bold text-white bg-[#0B1A2A] hover:bg-[#16273B] disabled:opacity-50 disabled:cursor-not-allowed rounded flex items-center gap-1.5 cursor-pointer"
+                      title="إضافة جلسة سابقة أو جلسة لاحقة لهذا الملف"
+                    >
+                      <Plus size={13} className="text-[#D3AD6E]" />
+                      <span>إضافة تسلسل جلسات</span>
+                    </button>
+                  </div>
                 </div>
 
                 {fileSessions.length === 0 ? (

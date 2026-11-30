@@ -59,6 +59,8 @@ interface CreateDocketModalProps {
   initialTab?: 'case' | 'service' | 'session' | 'deadline' | 'expense';
   prefilledIntake?: ParsedClientIntake | null;
   prefilledFee?: FeeEstimateResult | null;
+  initialCaseId?: string | null;
+  initialSessionRecordType?: 'upcoming' | 'historical';
   cases: CaseStage[];
   files: LegalFile[];
   onRefreshData: () => void;
@@ -70,6 +72,8 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
   initialTab = 'case',
   prefilledIntake,
   prefilledFee,
+  initialCaseId,
+  initialSessionRecordType = 'upcoming',
   cases,
   files,
   onRefreshData
@@ -176,6 +180,14 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    if (isOpen && initialCaseId) {
+      setActiveTab('session');
+      setSelectedCaseId(initialCaseId);
+      setSessionRecordType(initialSessionRecordType);
+    }
+  }, [isOpen, initialCaseId, initialSessionRecordType]);
 
   useEffect(() => {
     if (prefilledIntake) {

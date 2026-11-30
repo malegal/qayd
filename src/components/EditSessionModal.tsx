@@ -66,6 +66,10 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (nextDate && nextDate <= sessionDate) {
+      alert('يجب أن يكون تاريخ الجلسة القادمة لاحقًا لتاريخ الجلسة الحالية');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const updateData = {
@@ -88,7 +92,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
         if (updatedSession) await db.pendingOperations.add({ operation: 'update_session', data: updatedSession, timestamp: Date.now() });
 
         // إنشاء الجلسة القادمة عند تحديد تاريخ التأجيل
-        if (nextDate && nextDate !== sessionDate) {
+        if (nextDate) {
           const nextSession = {
           id: `SESS-${Date.now()}`,
           office_id: session.office_id,
@@ -283,6 +287,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                 <input
                   type="date"
                   value={nextDate}
+                  min={sessionDate || undefined}
                   onChange={(e) => setNextDate(e.target.value)}
                   className="w-full h-8.5 px-2.5 bg-white border border-[#D5D0C5] rounded font-mono text-xs focus:border-[#0B1A2A] focus:outline-none"
                 />
@@ -307,7 +312,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
               </div>
             </div>
             <p className="text-[0.6875rem] text-[#5A6472]">
-              عند تحديد التاريخ تُنشأ جلسة جديدة تلقائيًا وتخرج هذه القضية من «جلسات لم تُرحَّل». اتركه فارغًا إن لم يُحدَّد موعد (كحجز للحكم بلا تاريخ، أو ينتظر التحديد).
+              يجب أن يكون التاريخ لاحقًا لتاريخ الجلسة الحالية ({sessionDate}). عند تحديده تُنشأ جلسة جديدة تلقائيًا. اتركه فارغًا إذا لم يُحدَّد موعد بعد.
             </p>
           </div>
 
