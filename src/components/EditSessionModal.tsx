@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CourtSession, db, getTodayDateString } from '../db/dexieDb';
+import { CourtSession, db } from '../db/dexieDb';
 import { X, Save, Clock, Scale, Calendar, AlertCircle } from 'lucide-react';
 
 interface EditSessionModalProps {
@@ -289,7 +289,6 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                 <input
                   type="date"
                   value={nextDate}
-                  min={getTodayDateString()}
                   onChange={(e) => setNextDate(e.target.value)}
                   className="w-full h-8.5 px-2.5 bg-white border border-[#D5D0C5] rounded font-mono text-xs focus:border-[#0B1A2A] focus:outline-none"
                 />

@@ -142,6 +142,7 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
 
   // Initial Hearing Session
   const [firstSessionDate, setFirstSessionDate] = useState('');
+  const [firstSessionIsHistorical, setFirstSessionIsHistorical] = useState(false);
   const [firstSessionTime, setFirstSessionTime] = useState('09:30');
   const [firstSessionRoll, setFirstSessionRoll] = useState('');
   const [firstSessionRequired, setFirstSessionRequired] = useState('');
@@ -1026,13 +1027,24 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
                   </div>
 
                   <div>
-                    <label className="block font-semibold mb-1">تاريخ أول جلسة لنظر الدعوى (قديمة أو قادمة)</label>
+                    <label className="block font-semibold mb-1">تاريخ أول جلسة لنظر الدعوى</label>
+                    <label className="flex items-center gap-2 mb-1 text-[0.6875rem] text-[#5A6472]">
+                      <input
+                        type="checkbox"
+                        checked={firstSessionIsHistorical}
+                        onChange={(e) => setFirstSessionIsHistorical(e.target.checked)}
+                      />
+                      هذه جلسة سابقة — اكتب التاريخ يدويًا
+                    </label>
                     <input
-                      type="date"
+                      type={firstSessionIsHistorical ? 'text' : 'date'}
                       value={firstSessionDate}
                       onChange={(e) => setFirstSessionDate(e.target.value)}
+                      placeholder={firstSessionIsHistorical ? 'YYYY-MM-DD' : undefined}
+                      inputMode={firstSessionIsHistorical ? 'numeric' : undefined}
                       className="w-full h-8.5 px-2 bg-white border border-[#E5E1D8] rounded"
                     />
+                    {firstSessionIsHistorical && <p className="mt-1 text-[0.625rem] text-[#5A6472]">مثال: 2024-05-16</p>}
                   </div>
                 </div>
               </div>
@@ -1227,12 +1239,15 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
                 <div>
                   <label className="block font-semibold mb-1">تاريخ الجلسة</label>
                   <input
-                    type="date"
+                    type={sessionRecordType === 'historical' ? 'text' : 'date'}
                     required
                     value={sessionDate}
                     onChange={(e) => setSessionDate(e.target.value)}
+                    placeholder={sessionRecordType === 'historical' ? 'YYYY-MM-DD' : undefined}
+                    inputMode={sessionRecordType === 'historical' ? 'numeric' : undefined}
                     className="w-full h-9 px-2 bg-white border border-[#E5E1D8] rounded"
                   />
+                  {sessionRecordType === 'historical' && <p className="mt-1 text-[0.625rem] text-[#5A6472]">اكتب التاريخ بصيغة 2024-05-16</p>}
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">الساعة</label>
