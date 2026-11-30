@@ -1,0 +1,291 @@
+@import "tailwindcss";
+
+/* خطوط مضمّنة داخل التطبيق (لا تعتمد على خطوط الجهاز ولا الإنترنت): الشكل ثابت على الشاشة وفي PDF وعلى الورق */
+@font-face { font-family: 'NotoNaskh'; font-weight: 400; src: url('./assets/fonts/NotoNaskh-Regular.woff') format('woff'); }
+@font-face { font-family: 'NotoNaskh'; font-weight: 500; src: url('./assets/fonts/NotoNaskh-Medium.woff') format('woff'); }
+@font-face { font-family: 'NotoNaskh'; font-weight: 600 900; src: url('./assets/fonts/NotoNaskh-Bold.woff') format('woff'); }
+@font-face { font-family: 'NotoSans'; font-weight: 400; src: url('./assets/fonts/NotoSans-Regular.woff') format('woff'); }
+@font-face { font-family: 'NotoSans'; font-weight: 500; src: url('./assets/fonts/NotoSans-Medium.woff') format('woff'); }
+@font-face { font-family: 'NotoSans'; font-weight: 600 900; src: url('./assets/fonts/NotoSans-SemiBold.woff') format('woff'); }
+:root {
+  --qayd-ui: 'NotoSans', sans-serif;      /* واجهة التطبيق */
+  --qayd-print: 'NotoNaskh', 'NotoSans', serif;   /* الأوراق المطبوعة والمعاينة */
+}
+@theme {
+  --font-sans: var(--qayd-ui);
+  --font-mono: var(--qayd-ui);
+}
+html, body, button, input, select, textarea { font-family: var(--qayd-ui); }
+.print-sheet, .print-sheet * { font-family: var(--qayd-print) !important; }
+/* الأوراق: خط نسخ (قريب من Simplified Arabic) بحجم أساسي 15px؛ الدقيق منه لا يقل عن 12px.
+   نفس المقاس في المعاينة والطباعة */
+.print-sheet { font-size: 15px; }
+.print-sheet .text-\[0\.5625rem\] { font-size: 0.75rem !important; }
+.print-sheet .text-\[0\.625rem\] { font-size: 0.8125rem !important; }
+.print-sheet .text-\[0\.6875rem\] { font-size: 0.875rem !important; }
+.print-sheet .text-xs { font-size: 0.9375rem !important; }
+.print-sheet .text-sm { font-size: 1rem !important; }
+.print-sheet .text-base { font-size: 1.0625rem !important; }
+.print-only { display: none; }
+
+:root {
+  /* Layout & Surfaces */
+  --bg: #FBFAF7;              /* خلفية الواجهة العامة (عاجي دافئ) */
+  --surface: #FFFFFF;         /* بطاقات وأسطح العمل */
+  --border: #E5E1D8;          /* حدود وفواصل الجداول الرفيعة */
+  
+  /* Typography */
+  --text: #0B1A2A;             /* نص أساسي - تباين 16.83:1 على العاجي (يجتاز AAA) */
+  --text-secondary: #5A6472;   /* نص ثانوي - تباين 6.00:1 على الأبيض (يجتاز AA بقوة) */
+  --disabled-text: #9A9A9A;    /* نص معطل - تباين 2.81:1 */
+  --disabled-bg: #EAE6DE;      /* خلفية العناصر المعطلة */
+  
+  /* Buttons & Primary Actions */
+  --primary: #0B1A2A;          /* خلفية الزر الرئيسي (كحلي) */
+  --on-primary: #D3AD6E;       /* نص وأيقونة الزر الرئيسي (ذهبي - تباين 8.34:1) */
+  
+  /* Brand Gold (حصرية بالأدوار الأربعة) */
+  --gold: #D3AD6E;             /* للتعبئة والحدود ومؤشر التبويب والزر الرئيسي والشعار */
+  --gold-text: #8A6B3A;        /* للأيقونات والعناصر غير النصية على الفاتح (تباين 4.95:1) */
+  
+  /* Interactive States */
+  --hover: #F3EFE6;            /* خلفية تفاعل الصفوف والعناصر */
+  --selected: #E8E2D4;         /* التبويب أو العنصر المختار */
+  --zebra: #FAF8F3;            /* محجوز للهيكل المستقبلي (غير مفعل) */
+  --focus-ring: #0B1A2A;       /* حلقة تركيز لوحة المفاتيح: 2px solid + 2px offset */
+  
+  /* Statuses & Badges */
+  --warning-text: #C2410C;      /* نص وأيقونة التحذير + أيقونة ⚠ إلزامية */
+  --warning-fill: #9A3412;      /* خلفية الشارات التحذيرية المعبأة */
+  --warning-bg: #FFF7ED;        /* خلفية الشارات التحذيرية الفاتحة */
+  
+  --danger-text: #A6403A;       /* نص وأيقونة الخطر/المتأخرات */
+  --danger-fill: #A6403A;       /* خلفية الشارات المعبأة للخطر */
+  --danger-bg: #FEF2F2;         /* خلفية الشارات الفاتحة للخطر */
+  
+  --success: #17734E;           /* نص وحالة النجاح/المكتمل */
+  --success-bg: #F0FDF4;        /* خلفية حالة النجاح */
+  --info: #2C5C8F;              /* نص وحالة المعلومات/الإجراءات */
+  --info-bg: #F0F7FF;           /* خلفية حالة المعلومات */
+}
+
+body {
+  font-family: var(--qayd-ui);
+  background-color: var(--bg);
+  color: var(--text);
+  transition: font-size 0.15s ease-in-out;
+}
+
+/* درجات تكبير وتصغير خطوط التطبيق (A- / A / A+) */
+html[data-font-scale="sm"] {
+  font-size: 15px;
+}
+
+html[data-font-scale="md"] {
+  font-size: 17px;
+}
+
+html[data-font-scale="lg"] {
+  font-size: 19px;
+}
+
+html[data-font-scale="xl"] {
+  font-size: 21px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* جدول قيد القياسي - ارتفاع الصف 44px */
+.qayd-table-row {
+  height: 44px;
+  min-height: 44px;
+}
+
+/* إمكانية الوصول - حلقة التركيز المعتمدة */
+.qayd-focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* قاعدة الدور الذهبي الرابع: خط عنوان الصفحة (40×3px) */
+.page-gold-line {
+  width: 40px;
+  height: 3px;
+  background-color: var(--gold);
+}
+
+/* نمط الطباعة الرسمي المعتمد (Print Stylesheet) */
+/* الورقة على الشاشة تظهر كورقة A4 بيضاء على خلفية رمادية */
+.print-sheet {
+  background: #fff;
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: 10mm 12mm;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18);
+}
+
+/* رول اليوم: جدول بثماني خانات يُطبع على ورقة A4 أفقية */
+.print-sheet.roll-sheet { max-width: 297mm; }
+@page roll { size: A4 landscape; margin: 12mm 12mm 14mm 12mm; }
+
+/* نسخة الطباعة المستقلة: مخفية على الشاشة */
+#qayd-print-root { display: none; }
+
+/* ورقة التحضير: صفحة A4 واحدة بارتفاع ثابت، وصندوق التدوين يملأ المتبقي */
+.prep-sheet { display: flex; flex-direction: column; gap: 8px; min-height: 255mm; }
+.prep-notes { flex: 1 1 auto; min-height: 40mm; }
+
+@media print {
+  /* مقاس الورق ثابت مهما كان تكبير الواجهة */
+  html, html[data-font-scale] { font-size: 16px !important; zoom: 1 !important; }
+  body { zoom: 1 !important; }
+  .print-only { display: block !important; }
+  /* خط واحد موحّد لكل الأوراق، والأرقام بعرض ثابت دون تغيير الخط */
+  #qayd-print-root, #qayd-print-root * { font-family: var(--qayd-print) !important; }
+  #qayd-print-root .font-mono { font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  /* خط النسخ يحتاج تباعد أسطر أكبر من اللاتيني حتى لا تتلامس الحركات والنقاط */
+  #qayd-print-root .print-sheet { line-height: 1.6; font-size: 15px; color: #000; }
+  #qayd-print-root .print-sheet h1,
+  #qayd-print-root .print-sheet h2,
+  #qayd-print-root .print-sheet h3 { line-height: 1.4; }
+  #qayd-print-root .text-neutral-600,
+  #qayd-print-root .text-neutral-700,
+  #qayd-print-root .text-neutral-800 { color: #222 !important; }
+  #qayd-print-root .bg-neutral-50,
+  #qayd-print-root .bg-neutral-100 { background: transparent !important; }
+  /* ورقة التحضير: ارتفاع يتمدد حسب المحتوى (لا اقتطاع)، وصندوق التدوين يملأ المتبقي من الصفحة */
+  .roll-sheet { page: roll; }
+  .prep-sheet { height: auto; min-height: 250mm; overflow: visible; page-break-inside: avoid; break-inside: avoid; }
+  #root { display: none !important; }
+  #qayd-print-root { display: block !important; }
+  #qayd-print-root .qayd-print-only { display: block !important; }
+  .print-sheet {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+  .compact-sheet th, .compact-sheet td {
+    padding: 4px 7px !important;
+  }
+
+  body {
+    background-color: #FFFFFF !important;
+    color: #000000 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* إخفاء الواجهة الرئيسية وشريط التنقل والقوائم بالكامل أثناء الطباعة */
+  header,
+  aside,
+  main,
+  .no-print,
+  button:not(.print-allow) {
+    display: none !important;
+  }
+
+  /* تحويل طبقة المودال إلى تدفق مستندي طبيعي لمنع اقتطاع الصفحات */
+  .court-print-modal-overlay {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  /* لا تُقتطع الصفحات: نلغي حدود الارتفاع والتمرير الخاصة بالشاشة */
+  .court-print-modal-card {
+    max-height: none !important;
+    overflow: visible !important;
+    display: block !important;
+    border: none !important;
+    box-shadow: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+  }
+
+  .court-print-scroll-body {
+    overflow: visible !important;
+    max-height: none !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+
+  /* لا يُطبع شيء غير الورقة: أي طبقة أخرى (درج الملف، نوافذ) تُخفى عند فتح نافذة الطباعة */
+  #root > div > *:not(.court-print-modal-overlay) {
+    display: none !important;
+  }
+
+  /* تجريد الشاشة من الظلال والخلفيات الملونة لمحاكاة المستند القضائي الرسمي */
+  * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  /* ترويسة وشعار المكتب الرسمي */
+  .print-header {
+    display: flex !important;
+    border-bottom: 2px solid #000000 !important;
+    padding-bottom: 12px !important;
+    margin-bottom: 16px !important;
+  }
+
+  .print-logo {
+    display: block !important;
+    height: 16mm !important;
+    width: auto !important;
+  }
+  img { max-width: 100% !important; }
+  tr, .avoid-break { break-inside: avoid; }
+
+  .page-break-after {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  /* الحدود والأطر الورقية والجداول */
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  th, td {
+    border: 1px solid #000000 !important;
+    color: #000000 !important;
+    padding: 5px 8px !important;
+    vertical-align: top;
+  }
+
+  th {
+    border-bottom: 2px solid #000000 !important;
+    background-color: transparent !important;
+    font-weight: 700 !important;
+    text-align: right;
+  }
+  thead { display: table-header-group; }
+
+  .page-gold-line {
+    background-color: #000000 !important;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm 16mm 14mm;
+
+    @bottom-center {
+      content: "صفحة " counter(page) " من " counter(pages);
+      font-family: 'NotoNaskh', serif;
+      font-size: 9pt;
+      color: #333;
+    }
+  }
+}

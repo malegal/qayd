@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=قيد - إدارة مكتب المحاماة
+Comment=النظام المؤسسي لإدارة ملفات القضايا والجلسات والمهام القانونية
+Exec=qayd %U
+Icon=qayd
+Terminal=false
+Type=Application
+Categories=Office;Legal;
+StartupNotify=true
+MimeType=x-scheme-handler/qayd;
+Keywords=محاماة;قضايا;جلسات;رول;دفتر;

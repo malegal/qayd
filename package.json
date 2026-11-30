@@ -1,90 +1,71 @@
 {
-  "name": "qayd",
-  "version": "1.1.0",
-  "description": "نظام إدارة قضايا المحاماة - قيد",
-  "main": "main.js",
-  "homepage": "https://example.com",
+  "name": "qayd-lawyer-desk",
+  "private": true,
+  "version": "1.8.8",
+  "main": "electron/main.cjs",
   "scripts": {
-    "start": "electron .",
-    "test": "node test/mj-finance.test.js && node test/ui-regressions.test.js && node test/dashboard-portal.test.js && node test/print-form.test.js && node test/user-requirements.test.js && node test/performance-regressions.test.js",
-    "test:static": "node test/comprehensive-static.test.js",
-    "test:electron": "bash test/run-electron-smoke.sh",
-    "test:comprehensive": "npm test && npm run test:static && npm run test:electron",
-    "dist": "electron-builder",
-    "dist:linux": "electron-builder --linux deb",
-    "dist:win": "electron-builder --win",
-    "dist:all": "electron-builder --linux deb --win"
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "tsc --noEmit",
+    "electron:start": "electron electron/main.cjs",
+    "build:linux": "vite build && electron-builder --linux rpm AppImage tar.gz",
+    "pack:linux": "vite build && electron-builder --linux --dir",
+    "clean": "rm -rf dist dist-electron"
   },
-  "author": {
-    "name": "محمود عبد الحميد",
-    "email": "mahmoud.abdelhamyd@gmail.com"
-  },
-  "license": "MIT",
   "dependencies": {
-    "@supabase/supabase-js": "^2.39.0",
-    "dexie": "^3.2.4",
-    "sweetalert2": "^11.10.0"
+    "@supabase/supabase-js": "^2.118.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "dexie": "^4.4.7",
+    "lucide-react": "^0.546.0",
+    "motion": "^12.23.24",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "vite": "^8.3.0"
   },
   "devDependencies": {
-    "electron": "^27.0.0",
-    "electron-builder": "^26.8.1"
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "autoprefixer": "^10.4.21",
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2"
   },
   "build": {
-    "appId": "com.qayd.law",
-    "productName": "qayd",
+    "appId": "com.qayd.lawyerdesk",
+    "productName": "قيد - إدارة مكتب المحاماة",
     "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "**/*",
-      "!node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
-      "!node_modules/*/test",
-      "!node_modules/*/tests",
-      "!node_modules/*/example",
-      "!node_modules/*/examples",
-      "!dist",
-      "!supabase_migration_*.sql",
-      "!screenshots",
-      "!reports",
-      "!test",
-      "!icon-source.png",
-      "!*.backup",
-      "!.git",
-      "!docs",
-      "!review-report.md"
-    ],
-    "win": {
-      "target": "nsis",
-      "icon": "icons/icon.ico",
-      "artifactName": "${productName}-Setup-${version}.${ext}"
+      "output": "dist-electron"
     },
     "linux": {
       "target": [
-        "deb"
+        "rpm",
+        "AppImage",
+        "tar.gz"
       ],
       "category": "Office",
-      "icon": "icons/linux",
-      "synopsis": "قيد - نظام إدارة قضايا المحاماة",
-      "description": "تطبيق متكامل لإدارة القضايا والجلسات والأتعاب للمحامين",
-      "maintainer": "محمود عبد الحميد <mahmoud.abdelhamyd@gmail.com>"
+      "icon": "public/icons/icon-512x512.png",
+      "maintainer": "Mahmoud Abdelhamyd <mahmoud.abdelhamyd@gmail.com>",
+      "synopsis": "نظام قيد لإدارة مكاتب المحاماة والقضايا",
+      "description": "النظام المؤسسي المتكامل لإدارة ملفات القضايا والجلسات والمهام القانونية لمكاتب المحاماة"
     },
-    "deb": {
-      "depends": [
-        "libgtk-3-0",
-        "libnotify4",
-        "libnss3",
-        "libxss1",
-        "libxtst6",
-        "xdg-utils",
-        "libatspi2.0-0",
-        "libdrm2",
-        "libgbm1",
-        "libasound2"
-      ]
-    }
+    "rpm": {
+      "packageName": "qayd-lawyer-desk",
+      "compression": "xz"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ]
   },
-  "allowScripts": {
-    "electron@27.3.11": true,
-    "electron-winstaller@5.4.0": true
-  }
+  "description": "نظام قيد لإدارة مكتب جاد الرب للمحاماة",
+  "author": {
+    "name": "Mahmoud Abdelhamyd",
+    "email": "mahmoud.abdelhamyd@gmail.com"
+  },
+  "homepage": "./"
 }
