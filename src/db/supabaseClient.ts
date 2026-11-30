@@ -20,7 +20,13 @@ export interface SyncStatus {
 export async function testSupabaseConnection(): Promise<{ ok: boolean; message: string }> {
   try {
     // 1) هل الخادم قابل للوصول؟
-    const res = await fetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_ANON_KEY } });
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/health`, {
+      headers: { apikey: SUPABASE_ANON_KEY },
+      signal: controller.signal
+    });
+    window.clearTimeout(timeout);
     if (!res.ok) return { ok: false, message: `تعذر الوصول إلى Supabase (رمز ${res.status})` };
     // 2) سياسات الأمان تشترط مستخدماً مسجّلاً (authenticated)؛ بدون جلسة لن تُقبل أي كتابة.
     const { data } = await supabase.auth.getSession();
@@ -29,6 +35,7 @@ export async function testSupabaseConnection(): Promise<{ ok: boolean; message: 
     }
     return { ok: true, message: 'متصل بسحابة Supabase ومسجّل الدخول' };
   } catch (err: any) {
+    if (err?.name === 'AbortError') return { ok: false, message: 'انتهت مهلة الاتصال بخادم Supabase بعد 10 ثوانٍ' };
     return { ok: false, message: err?.message || 'تعذر الاتصال بالخادم البعيد' };
   }
 }
@@ -38,8 +45,10 @@ const LEGAL_FILE_SYNC_COLUMNS = new Set([
   'client_name', 'client_phone', 'client_email', 'client_national_id',
   'client_address', 'description', 'responsible_user_id', 'opened_at',
   'closed_at', 'metadata', 'created_at', 'updated_at', 'client_role',
-  'opponent_name', 'opponent_role', 'file_category', 'case_number',
-  'case_year', 'court_name', 'circuit', 'city', 'importance', 'alert_notes'
+  'opponent_name', 'opponent_role', 'opponent_phone', 'opponent_national_id',
+  'opponent_address', 'requested_work', 'required_documents', 'required_procedures',
+  'file_category', 'case_number', 'case_year', 'court_name', 'circuit', 'city',
+  'importance', 'alert_notes'
 ]);
 function pick(obj: any, cols: Set<string>) {
   const out: any = {};

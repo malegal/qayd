@@ -120,8 +120,12 @@ export default function App() {
         pendingCount,
         isOnline: navigator.onLine
       }));
-    } catch (err) {
+    } catch (err: any) {
       console.error('فشل تحميل قاعدة البيانات:', err);
+      setSyncStatus((prev) => ({
+        ...prev,
+        lastError: `تعذر فتح قاعدة البيانات المحلية: ${err?.message || 'خطأ غير معروف'}`
+      }));
     }
   }, []);
 

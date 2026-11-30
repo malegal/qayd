@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { db, OFFICE_INFO } from '../db/dexieDb';
+import { db, OFFICE_INFO, getTodayDateString } from '../db/dexieDb';
 import {
   testSupabaseConnection,
   syncLocalToSupabase,
@@ -103,7 +103,7 @@ export const SyncDatabaseView: React.FC<SyncDatabaseViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `qayd-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `qayd-backup-${getTodayDateString()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -120,17 +120,26 @@ export const SyncDatabaseView: React.FC<SyncDatabaseViewProps> = ({
         const json = JSON.parse(event.target?.result as string);
         if (!json.tables) throw new Error('تنسيق ملف النسخة الاحتياطية غير متطابق');
 
-        if (json.tables.legalFiles) await db.legalFiles.bulkPut(json.tables.legalFiles);
-        if (json.tables.cases) await db.cases.bulkPut(json.tables.cases);
-        if (json.tables.sessions) await db.sessions.bulkPut(json.tables.sessions);
-        if (json.tables.caseParties) await db.caseParties.bulkPut(json.tables.caseParties);
-        if (json.tables.fees) await db.fees.bulkPut(json.tables.fees);
-        if (json.tables.payments) await db.payments.bulkPut(json.tables.payments);
-        if (json.tables.expenses) await db.expenses.bulkPut(json.tables.expenses);
-        if (json.tables.deadlines) await db.deadlines.bulkPut(json.tables.deadlines);
-        if (json.tables.financialTransactions) await db.financialTransactions.bulkPut(json.tables.financialTransactions);
-        if (json.tables.documentDeliveries) await db.documentDeliveries.bulkPut(json.tables.documentDeliveries);
-        if (json.tables.fileDocuments) await db.fileDocuments.bulkPut(json.tables.fileDocuments);
+        const tableData = json.tables as Record<string, unknown>;
+        if (tableData.legalFiles && !Array.isArray(tableData.legalFiles)) throw new Error('جدول الملفات الرئيسية غير صالح');
+        if (tableData.cases && !Array.isArray(tableData.cases)) throw new Error('جدول القضايا غير صالح');
+        if (tableData.sessions && !Array.isArray(tableData.sessions)) throw new Error('جدول الجلسات غير صالح');
+        await db.transaction('rw', [
+          db.legalFiles, db.cases, db.sessions, db.caseParties, db.fees, db.payments,
+          db.expenses, db.deadlines, db.financialTransactions, db.documentDeliveries, db.fileDocuments
+        ], async () => {
+          if (Array.isArray(tableData.legalFiles)) await db.legalFiles.bulkPut(tableData.legalFiles);
+          if (Array.isArray(tableData.cases)) await db.cases.bulkPut(tableData.cases);
+          if (Array.isArray(tableData.sessions)) await db.sessions.bulkPut(tableData.sessions);
+          if (Array.isArray(tableData.caseParties)) await db.caseParties.bulkPut(tableData.caseParties);
+          if (Array.isArray(tableData.fees)) await db.fees.bulkPut(tableData.fees);
+          if (Array.isArray(tableData.payments)) await db.payments.bulkPut(tableData.payments);
+          if (Array.isArray(tableData.expenses)) await db.expenses.bulkPut(tableData.expenses);
+          if (Array.isArray(tableData.deadlines)) await db.deadlines.bulkPut(tableData.deadlines);
+          if (Array.isArray(tableData.financialTransactions)) await db.financialTransactions.bulkPut(tableData.financialTransactions);
+          if (Array.isArray(tableData.documentDeliveries)) await db.documentDeliveries.bulkPut(tableData.documentDeliveries);
+          if (Array.isArray(tableData.fileDocuments)) await db.fileDocuments.bulkPut(tableData.fileDocuments);
+        });
 
         await loadCounts();
         onRefreshData();
@@ -157,7 +166,7 @@ export const SyncDatabaseView: React.FC<SyncDatabaseViewProps> = ({
             aria-hidden="true"
           />
           <p className="text-xs text-[#5A6472] mt-2">
-            معمارية عدم الاعتماد على الاتصال (Offline-First): بياناتك آمنة محليًا على جهازك (Dexie IndexedDB) وتتزامن فورًا مع سحابة Supabase
+            معمارية عدم الاعتماد على الاتصال (Offline-First): بياناتك تُحفظ محليًا على جهازك (Dexie IndexedDB)، وتُرفع العمليات المدعومة إلى Supabase عند توفر الاتصال
           </p>
         </div>
 
@@ -232,7 +241,7 @@ export const SyncDatabaseView: React.FC<SyncDatabaseViewProps> = ({
           </div>
 
           <p className="text-[0.6875rem] text-[#5A6472] leading-relaxed">
-            تتم مزامنة التغييرات والعمليات تلقائيًا في الخلفية مع خادم Supabase المشترك لمكتب جاد الرب، وتأمينه بكلمات مرور وقواعد أمان عالية.
+            تُرفع القضايا والملفات والجلسات التي تظهر في طابور المزامنة تلقائيًا عند توفر الاتصال. راجع عدد العمليات المعلقة ورسالة الخطأ قبل اعتبار البيانات محفوظة سحابيًا.
           </p>
 
           <div className="space-y-2 text-xs bg-[#FBFAF7] p-3 rounded border border-[#E5E1D8]">
@@ -246,7 +255,9 @@ export const SyncDatabaseView: React.FC<SyncDatabaseViewProps> = ({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-[#5A6472]">حالة الاتصال:</span>
-              <span className="text-[#17734E] font-bold">مستقرة وطبيعية</span>
+              <span className={syncStatus.lastError ? 'text-[#A6403A] font-bold' : 'text-[#17734E] font-bold'}>
+                {syncStatus.lastError ? 'تحتاج إلى مراجعة' : syncStatus.isOnline ? 'متاح للفحص' : 'غير متصل'}
+              </span>
             </div>
           </div>
 

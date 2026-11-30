@@ -90,14 +90,28 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     title: 'قيد - نظام إدارة مكتب المحاماة',
-    icon: path.join(__dirname, '../public/icons/icon-512x512.png'),
+    icon: path.join(__dirname, '../dist/icons/icon-512x512.png'),
     backgroundColor: '#FBFAF7',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false
+      sandbox: true
     }
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'https:') void shell.openExternal(url);
+    } catch {
+      // Ignore malformed or unsupported external URLs.
+    }
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const allowed = process.env.NODE_ENV === 'development' && url.startsWith('http://localhost:3000');
+    if (!allowed) event.preventDefault();
   });
 
   // Remove default menu for sleek, modern application appearance

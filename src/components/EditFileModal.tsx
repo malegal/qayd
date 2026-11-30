@@ -97,85 +97,47 @@ export const EditFileModal: React.FC<EditFileModalProps> = ({
     setIsSubmitting(true);
     try {
       const now = new Date().toISOString();
+      const filePatch: Partial<LegalFile> = {
+        title: title.trim(), description: description.trim() || undefined,
+        ...(isProc ? {
+          requested_work: requestedWork.trim(), required_documents: requiredDocs.trim(), required_procedures: requiredProcedures.trim(),
+          metadata: { ...(file.metadata || {}), requested_work: requestedWork.trim(), required_documents: requiredDocs.trim(), required_procedures: requiredProcedures.trim() }
+        } : {}),
+        status, client_name: clientName.trim(), client_role: clientRole,
+        client_phone: clientPhone.trim() || undefined, client_national_id: clientNationalId.trim() || undefined,
+        client_address: clientAddress.trim() || undefined, opponent_name: opponentName.trim() || undefined,
+        opponent_role: opponentRole, opponent_phone: opponentPhone.trim() || undefined,
+        opponent_national_id: opponentNationalId.trim() || undefined, updated_at: now
+      };
+      const casePatch: Partial<CaseStage> = {
+        case_subject: title.trim(), client_name: clientName.trim(), client_role: clientRole,
+        opponent_name: opponentName.trim(), opponent_role: opponentRole, court_name: courtName.trim(),
+        circuit: circuit.trim(), case_number: caseNumber.trim(), case_year: caseYear.trim(), city: city.trim(), updated_at: now
+      };
 
-      // 1. Update Master File
-      await db.legalFiles.update(file.id, {
-        title: title.trim(),
-        description: description.trim() || undefined,
-        ...(isProc
-          ? {
-              requested_work: requestedWork.trim(),
-              required_documents: requiredDocs.trim(),
-              required_procedures: requiredProcedures.trim(),
-              metadata: { ...(file.metadata || {}), requested_work: requestedWork.trim(), required_documents: requiredDocs.trim(), required_procedures: requiredProcedures.trim() }
-            }
-          : {}),
-        status,
-        client_name: clientName.trim(),
-        client_role: clientRole,
-        client_phone: clientPhone.trim() || undefined,
-        client_national_id: clientNationalId.trim() || undefined,
-        client_address: clientAddress.trim() || undefined,
-        opponent_name: opponentName.trim() || undefined,
-        opponent_role: opponentRole,
-        opponent_phone: opponentPhone.trim() || undefined,
-        opponent_national_id: opponentNationalId.trim() || undefined,
-        updated_at: now
-      });
-
-      // 2. Update Primary Case Stage if exists
-      if (primaryCase) {
-        await db.cases.update(primaryCase.id, {
-          case_subject: title.trim(),
-          client_name: clientName.trim(),
-          client_role: clientRole,
-          opponent_name: opponentName.trim(),
-          opponent_role: opponentRole,
-          court_name: courtName.trim(),
-          circuit: circuit.trim(),
-          case_number: caseNumber.trim(),
-          case_year: caseYear.trim(),
-          city: city.trim(),
-          updated_at: now
+      await db.transaction('rw', [db.legalFiles, db.cases, db.caseParties, db.pendingOperations], async () => {
+        await db.legalFiles.update(file.id, filePatch);
+        if (primaryCase) await db.cases.update(primaryCase.id, casePatch);
+        const existingParties = await db.caseParties.where('legal_file_id').equals(file.id).toArray();
+        const clientParty = existingParties.find((p) => p.party_type === 'client');
+        if (clientParty) await db.caseParties.update(clientParty.id, {
+          name: clientName.trim(), role: clientRole, phone: clientPhone.trim() || undefined,
+          national_id: clientNationalId.trim() || undefined, address: clientAddress.trim() || undefined, updated_at: now
         });
-      }
-
-      // 3. Update Parties table for client & opponent
-      const existingParties = await db.caseParties.where('legal_file_id').equals(file.id).toArray();
-      const clientParty = existingParties.find((p) => p.party_type === 'client');
-      if (clientParty) {
-        await db.caseParties.update(clientParty.id, {
-          name: clientName.trim(),
-          role: clientRole,
-          phone: clientPhone.trim() || undefined,
-          national_id: clientNationalId.trim() || undefined,
-          address: clientAddress.trim() || undefined,
-          updated_at: now
+        const opponentParty = existingParties.find((p) => p.party_type === 'opponent');
+        if (opponentParty) await db.caseParties.update(opponentParty.id, {
+          name: opponentName.trim(), role: opponentRole, phone: opponentPhone.trim() || undefined,
+          national_id: opponentNationalId.trim() || undefined, updated_at: now
         });
-      }
-
-      const opponentParty = existingParties.find((p) => p.party_type === 'opponent');
-      if (opponentParty) {
-        await db.caseParties.update(opponentParty.id, {
-          name: opponentName.trim(),
-          role: opponentRole,
-          phone: opponentPhone.trim() || undefined,
-          national_id: opponentNationalId.trim() || undefined,
-          updated_at: now
-        });
-      }
-
-      // 4. Record sync operation
-      await db.pendingOperations.add({
-        operation: 'update_case_and_file',
-        data: { fileId: file.id, title, clientName, opponentName, courtName, caseNumber },
-        timestamp: Date.now()
+        await db.pendingOperations.add({ operation: 'upsert_legal_file', data: { ...file, ...filePatch }, timestamp: Date.now() });
+        if (primaryCase) await db.pendingOperations.add({ operation: 'update_case', data: { ...primaryCase, ...casePatch }, timestamp: Date.now() });
       });
 
       onSaved();
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error('فشل تعديل بيانات الملف والقضية:', err);
+      alert(`تعذر حفظ التعديل بالكامل: ${err?.message || 'خطأ في قاعدة البيانات المحلية'}`);
     } finally {
       setIsSubmitting(false);
     }

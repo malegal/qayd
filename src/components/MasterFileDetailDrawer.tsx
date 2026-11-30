@@ -196,10 +196,15 @@ export const MasterFileDetailDrawer: React.FC<MasterFileDetailDrawerProps> = ({
     const updatedClient = isNowAppellee ? 'مستأنف ضده' : 'مستأنف';
     const updatedOpponent = isNowAppellee ? 'مستأنف' : 'مستأنف ضده';
 
-    await db.cases.update(stageId, {
+    const patch = {
       client_role: updatedClient,
       opponent_role: updatedOpponent,
       updated_at: new Date().toISOString()
+    };
+    await db.transaction('rw', [db.cases, db.pendingOperations], async () => {
+      await db.cases.update(stageId, patch);
+      const updatedCase = await db.cases.get(stageId);
+      if (updatedCase) await db.pendingOperations.add({ operation: 'update_case', data: updatedCase, timestamp: Date.now() });
     });
 
     onRefreshData();

@@ -82,17 +82,14 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
         updated_at: new Date().toISOString()
       };
 
-      await db.sessions.update(session.id, updateData);
+      await db.transaction('rw', [db.sessions, db.pendingOperations], async () => {
+        await db.sessions.update(session.id, updateData);
+        const updatedSession = await db.sessions.get(session.id);
+        if (updatedSession) await db.pendingOperations.add({ operation: 'update_session', data: updatedSession, timestamp: Date.now() });
 
-      await db.pendingOperations.add({
-        operation: 'update_session',
-        data: { id: session.id, ...updateData },
-        timestamp: Date.now()
-      });
-
-      // إنشاء الجلسة القادمة عند تحديد تاريخ التأجيل
-      if (nextDate && nextDate !== sessionDate) {
-        const nextSession = {
+        // إنشاء الجلسة القادمة عند تحديد تاريخ التأجيل
+        if (nextDate && nextDate !== sessionDate) {
+          const nextSession = {
           id: `SESS-${Date.now()}`,
           office_id: session.office_id,
           case_id: session.case_id,
@@ -106,14 +103,11 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
           required_when: 'before' as const,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
-        };
-        await db.sessions.add(nextSession);
-        await db.pendingOperations.add({
-          operation: 'insert_session',
-          data: nextSession,
-          timestamp: Date.now()
-        });
-      }
+          };
+          await db.sessions.add(nextSession);
+          await db.pendingOperations.add({ operation: 'insert_session', data: nextSession, timestamp: Date.now() });
+        }
+      });
 
       onSaved();
       onClose();

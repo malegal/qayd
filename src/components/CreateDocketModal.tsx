@@ -306,15 +306,14 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
 
     const fileCode = generateMJCode();
     const now = new Date().toISOString();
+    const today = getTodayDateString();
     const fileId = `LF-${Date.now()}`;
     const caseId = `CASE-${Date.now()}`;
-
-    // Join multiple client names for master file summary
+    const sessionId = `SESS-${Date.now()}`;
     const allClientNames = clients.map((c) => c.name.trim()).filter(Boolean).join(' و ');
     const allOpponentNames = opponents.map((o) => o.name.trim()).filter(Boolean).join(' و ');
 
-    // 1. Legal Master File
-    await db.legalFiles.add({
+    const legalFile: LegalFile = {
       id: fileId,
       office_id: OFFICE_INFO.id,
       file_code: fileCode,
@@ -333,25 +332,18 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
       opponent_national_id: opponents[0]?.nationalId?.trim() || undefined,
       opponent_address: opponents[0]?.address?.trim() || undefined,
       description: isProcedural ? requestedWork.trim() || title.trim() : caseSubject.trim() || title.trim(),
-      ...(isProcedural
-        ? {
-            requested_work: requestedWork.trim(),
-            required_documents: requiredDocs.trim(),
-            required_procedures: requiredProcedures.trim(),
-            metadata: {
-              requested_work: requestedWork.trim(),
-              required_documents: requiredDocs.trim(),
-              required_procedures: requiredProcedures.trim()
-            }
-          }
-        : {}),
-      opened_at: now.slice(0, 10),
+      ...(isProcedural ? {
+        requested_work: requestedWork.trim(),
+        required_documents: requiredDocs.trim(),
+        required_procedures: requiredProcedures.trim(),
+        metadata: { requested_work: requestedWork.trim(), required_documents: requiredDocs.trim(), required_procedures: requiredProcedures.trim() }
+      } : {}),
+      opened_at: today,
       created_at: now,
       updated_at: now
-    });
+    };
 
-    // 2. Initial Case Stage
-    await db.cases.add({
+    const caseStage: CaseStage = {
       id: caseId,
       office_id: OFFICE_INFO.id,
       legal_file_id: fileId,
@@ -373,126 +365,75 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
       status: 'قيد النظر',
       created_at: now,
       updated_at: now
-    });
+    };
 
-    // 3. Save Multiple Clients into caseParties
-    for (let i = 0; i < clients.length; i++) {
-      const c = clients[i];
-      if (!c.name.trim()) continue;
-      await db.caseParties.add({
-        id: `PARTY-${Date.now()}-C${i + 1}`,
-        office_id: OFFICE_INFO.id,
-        case_id: caseId,
-        legal_file_id: fileId,
-        party_type: 'client',
-        name: c.name.trim(),
-        role: c.role,
-        phone: c.phone.trim(),
-        national_id: c.nationalId.trim(),
-        address: c.address.trim(),
-        email: c.email.trim(),
-        power_of_attorney_number: c.poaNumber.trim(),
-        power_of_attorney_year: c.poaYear.trim(),
-        notary_office: c.poaNotaryOffice.trim(),
-        poa_type: c.poaType,
-        created_at: now,
-        updated_at: now
-      });
-    }
+    const session: CourtSession | null = !isProcedural && firstSessionDate ? {
+      id: sessionId,
+      office_id: OFFICE_INFO.id,
+      case_id: caseId,
+      legal_file_id: fileId,
+      session_date: firstSessionDate,
+      session_time: firstSessionTime,
+      roll: firstSessionRoll || undefined,
+      case_status: 'أول جلسة',
+      court_name: courtName.trim(),
+      circuit: circuit.trim(),
+      city: city.trim(),
+      required_action: firstSessionRequired,
+      required_when: firstSessionRequiredWhen,
+      responsible_name: OFFICE_INFO.lawyerName,
+      created_at: now,
+      updated_at: now
+    } : null;
 
-    // 4. Save Multiple Opponents into caseParties
-    for (let i = 0; i < opponents.length; i++) {
-      const o = opponents[i];
-      if (!o.name.trim()) continue;
-      await db.caseParties.add({
-        id: `PARTY-${Date.now()}-O${i + 1}`,
-        office_id: OFFICE_INFO.id,
-        case_id: caseId,
-        legal_file_id: fileId,
-        party_type: 'opponent',
-        name: o.name.trim(),
-        role: o.role,
-        phone: o.phone.trim(),
-        national_id: o.nationalId.trim(),
-        address: o.address.trim(),
-        email: o.email.trim(),
-        notes: o.opponentLawyer.trim(),
-        created_at: now,
-        updated_at: now
-      });
-    }
-
-    // 5. Initial Hearing / Session
-    if (!isProcedural && firstSessionDate) {
-      await db.sessions.add({
-        id: `SESS-${Date.now()}`,
-        office_id: OFFICE_INFO.id,
-        case_id: caseId,
-        legal_file_id: fileId,
-        session_date: firstSessionDate,
-        session_time: firstSessionTime,
-        roll: firstSessionRoll || undefined,
-        case_status: 'أول جلسة',
-        court_name: courtName.trim(),
-        circuit: circuit.trim(),
-        city: city.trim(),
-        required_action: firstSessionRequired,
-        required_when: firstSessionRequiredWhen,
-        responsible_name: OFFICE_INFO.lawyerName
-      });
-    }
-
-    // 6. Retainer Fees & Advance Payment
     const feeVal = parseFloat(agreedFee) || 0;
     const paidVal = parseFloat(paidAdvance) || 0;
-    if (feeVal > 0) {
-      await db.fees.add({
-        case_id: caseId,
-        legal_file_id: fileId,
-        scope: 'stage',
-        total: feeVal,
-        paid: paidVal,
-        remaining: Math.max(0, feeVal - paidVal),
-        notes: feeNotes,
-        updated_at: now
-      });
-
-      if (paidVal > 0) {
-        await db.payments.add({
-          id: Date.now(),
-          case_id: caseId,
-          legal_file_id: fileId,
-          amount: paidVal,
-          date: now.slice(0, 10),
-          note: 'دفعة مقدمة عند قيد الملف'
-        });
-      }
-    }
-
-    // 7. Initial Court Expense
     const expenseVal = parseFloat(initialExpense) || 0;
-    if (expenseVal > 0) {
-      await db.expenses.add({
-        id: Date.now(),
-        office_id: OFFICE_INFO.id,
-        case_id: caseId,
-        legal_file_id: fileId,
-        amount: expenseVal,
-        date: now.slice(0, 10),
-        category: initialExpenseCat,
-        description: 'رسوم قيد أولية وإعلانات محضرين'
+    const fee: FeeRecord | null = feeVal > 0 ? {
+      case_id: caseId, legal_file_id: fileId, scope: 'stage', total: feeVal,
+      paid: paidVal, remaining: Math.max(0, feeVal - paidVal), notes: feeNotes, updated_at: now
+    } : null;
+    const payment = paidVal > 0 ? {
+      id: Date.now(), case_id: caseId, legal_file_id: fileId, amount: paidVal, date: today,
+      note: 'دفعة مقدمة عند قيد الملف'
+    } : null;
+    const expense = expenseVal > 0 ? {
+      id: Date.now() + 1, office_id: OFFICE_INFO.id, case_id: caseId, legal_file_id: fileId,
+      amount: expenseVal, date: today, category: initialExpenseCat, description: 'رسوم قيد أولية وإعلانات محضرين'
+    } : null;
+    const parties: CaseParty[] = [
+      ...clients.filter((c) => c.name.trim()).map((c, i) => ({
+        id: `PARTY-${Date.now()}-C${i + 1}`, office_id: OFFICE_INFO.id, case_id: caseId, legal_file_id: fileId,
+        party_type: 'client' as const, name: c.name.trim(), role: c.role, phone: c.phone.trim(), national_id: c.nationalId.trim(),
+        address: c.address.trim(), email: c.email.trim(), power_of_attorney_number: c.poaNumber.trim(), power_of_attorney_year: c.poaYear.trim(),
+        notary_office: c.poaNotaryOffice.trim(), poa_type: c.poaType, created_at: now, updated_at: now
+      })),
+      ...opponents.filter((o) => o.name.trim()).map((o, i) => ({
+        id: `PARTY-${Date.now()}-O${i + 1}`, office_id: OFFICE_INFO.id, case_id: caseId, legal_file_id: fileId,
+        party_type: 'opponent' as const, name: o.name.trim(), role: o.role, phone: o.phone.trim(), national_id: o.nationalId.trim(),
+        address: o.address.trim(), email: o.email.trim(), notes: o.opponentLawyer.trim(), created_at: now, updated_at: now
+      }))
+    ];
+
+    try {
+      await db.transaction('rw', [db.legalFiles, db.cases, db.caseParties, db.sessions, db.fees, db.payments, db.expenses, db.pendingOperations], async () => {
+        await db.legalFiles.add(legalFile);
+        await db.cases.add(caseStage);
+        if (parties.length) await db.caseParties.bulkAdd(parties);
+        if (session) await db.sessions.add(session);
+        if (fee) await db.fees.add(fee);
+        if (payment) await db.payments.add(payment);
+        if (expense) await db.expenses.add(expense);
+        await db.pendingOperations.add({ operation: 'upsert_legal_file', data: legalFile, timestamp: Date.now() });
+        await db.pendingOperations.add({ operation: 'insert_case', data: caseStage, timestamp: Date.now() });
+        if (session) await db.pendingOperations.add({ operation: 'insert_session', data: session, timestamp: Date.now() });
       });
+      onRefreshData();
+      onClose();
+    } catch (err: any) {
+      console.error('فشل إنشاء الملف:', err);
+      alert(`تعذر حفظ الملف بالكامل: ${err?.message || 'خطأ في قاعدة البيانات المحلية'}`);
     }
-
-    // Queue for Supabase sync
-    await db.pendingOperations.add({
-      operation: 'insert_case',
-      data: { id: caseId, main_file_code: fileCode, case_number: isProcedural ? '' : caseNumber, client_name: allClientNames },
-      timestamp: Date.now()
-    });
-
-    onRefreshData();
-    onClose();
   };
 
   const handleCreateSessionOnly = async (e: React.FormEvent) => {
@@ -500,7 +441,8 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
     if (!selectedCaseId || !sessionDate) return;
 
     const matchedCase = cases.find((c) => c.id === selectedCaseId);
-    await db.sessions.add({
+    const now = new Date().toISOString();
+    const session: CourtSession = {
       id: `SESS-${Date.now()}`,
       office_id: OFFICE_INFO.id,
       case_id: selectedCaseId,
@@ -513,8 +455,20 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
       decision: sessionDecision || (sessionRecordType === 'historical' ? undefined : 'حضور ومتابعة سير الدعوى'),
       required_action: sessionRequired || '',
       required_when: 'before',
-      responsible_name: OFFICE_INFO.lawyerName
-    });
+      responsible_name: OFFICE_INFO.lawyerName,
+      created_at: now,
+      updated_at: now
+    };
+
+    try {
+      await db.transaction('rw', [db.sessions, db.pendingOperations], async () => {
+        await db.sessions.add(session);
+        await db.pendingOperations.add({ operation: 'insert_session', data: session, timestamp: Date.now() });
+      });
+    } catch (err: any) {
+      alert(`تعذر حفظ الجلسة: ${err?.message || 'خطأ في قاعدة البيانات المحلية'}`);
+      return;
+    }
 
     onRefreshData();
     if (sessionRecordType === 'historical') {

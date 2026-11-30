@@ -143,14 +143,10 @@ export const TodayWorkspaceView: React.FC<TodayWorkspaceViewProps> = ({
   // Quick Inline Roll Update handler
   const handleSaveRoll = async (sessionId: string) => {
     if (tempRollValue.trim()) {
-      await db.sessions.update(sessionId, {
-        roll: tempRollValue.trim(),
-        updated_at: new Date().toISOString()
-      });
-      await db.pendingOperations.add({
-        operation: 'update_session',
-        data: { id: sessionId, roll: tempRollValue.trim() },
-        timestamp: Date.now()
+      await db.transaction('rw', [db.sessions, db.pendingOperations], async () => {
+        await db.sessions.update(sessionId, { roll: tempRollValue.trim(), updated_at: new Date().toISOString() });
+        const updatedSession = await db.sessions.get(sessionId);
+        if (updatedSession) await db.pendingOperations.add({ operation: 'update_session', data: updatedSession, timestamp: Date.now() });
       });
       onRefreshData();
     }

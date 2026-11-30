@@ -332,8 +332,11 @@ export const CourtPrintPackModal: React.FC<CourtPrintPackModalProps> = ({
                             onBlur={async () => {
                               const v = (requiredDraft[sid] ?? '').trim();
                               if (requiredDraft[sid] === undefined || v === (upcomingSession.required_action || '')) return;
-                              await db.sessions.update(sid, { required_action: v || undefined, updated_at: new Date().toISOString() });
-                              await db.pendingOperations.add({ operation: 'update_session', data: { id: sid, required_action: v }, timestamp: Date.now() });
+                              await db.transaction('rw', [db.sessions, db.pendingOperations], async () => {
+                                await db.sessions.update(sid, { required_action: v || undefined, updated_at: new Date().toISOString() });
+                                const updatedSession = await db.sessions.get(sid);
+                                if (updatedSession) await db.pendingOperations.add({ operation: 'update_session', data: updatedSession, timestamp: Date.now() });
+                              });
                             }}
                           />
                         )}

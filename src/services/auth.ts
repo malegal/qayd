@@ -60,12 +60,15 @@ export async function verifyLoginLink(link: string): Promise<{ ok: boolean; mess
       return { ok: true, message: 'تم تسجيل الدخول من رابط البريد' };
     }
 
-    const accessToken = url.hash.match(/(?:^|&)access_token=([^&]+)/)?.[1];
-    const refreshToken = url.hash.match(/(?:^|&)refresh_token=([^&]+)/)?.[1];
+    const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
+    const accessToken = hashParams.get('access_token');
+    const refreshToken = hashParams.get('refresh_token');
+    const hashError = hashParams.get('error_description') || hashParams.get('error');
+    if (hashError) return { ok: false, message: explain({ message: decodeURIComponent(hashError) }) };
     if (accessToken && refreshToken) {
       const { error } = await supabase.auth.setSession({
-        access_token: decodeURIComponent(accessToken),
-        refresh_token: decodeURIComponent(refreshToken)
+        access_token: accessToken,
+        refresh_token: refreshToken
       });
       if (error) return { ok: false, message: explain(error) };
       return { ok: true, message: 'تم تسجيل الدخول من رابط البريد' };
