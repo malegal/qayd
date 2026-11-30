@@ -1,7 +1,7 @@
 {
   "name": "qayd-lawyer-desk",
   "private": true,
-  "version": "1.8.9",
+  "version": "1.8.10",
   "main": "electron/main.cjs",
   "desktopName": "qayd-lawyer-desk",
   "scripts": {
