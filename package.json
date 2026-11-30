@@ -36,6 +36,8 @@
   },
   "build": {
     "appId": "com.qayd.lawyerdesk",
+    "desktopName": "qayd-lawyer-desk",
+    "executableName": "qayd-lawyer-desk",
     "productName": "قيد - إدارة مكتب المحاماة",
     "directories": {
       "output": "dist-electron"
@@ -47,8 +49,7 @@
         "tar.gz"
       ],
       "category": "Office",
-      "desktopName": "qayd-lawyer-desk",
-      "executableName": "qayd-lawyer-desk",
+      "syncDesktopName": true,
       "icon": "public/icons/icon-512x512.png",
       "maintainer": "Mahmoud Abdelhamyd <mahmoud.abdelhamyd@gmail.com>",
       "synopsis": "نظام قيد لإدارة مكاتب المحاماة والقضايا",
