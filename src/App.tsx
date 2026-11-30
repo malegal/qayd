@@ -129,15 +129,13 @@ export default function App() {
     loadAllDatabaseData();
     maybeAutoBackup();
 
-    // Check remote connectivity
-    testSupabaseConnection().then((res) => {
-      setSyncStatus((prev) => ({
-        ...prev,
-        isOnline: res.ok
-      }));
-    });
+    // الاتصال والمزامنة تلقائيًا عند بدء التطبيق إذا كانت هناك جلسة محفوظة.
+    void runAutomaticSync();
 
-    const handleOnline = () => setSyncStatus((prev) => ({ ...prev, isOnline: true }));
+    const handleOnline = () => {
+      setSyncStatus((prev) => ({ ...prev, isOnline: true }));
+      void runAutomaticSync();
+    };
     const handleOffline = () => setSyncStatus((prev) => ({ ...prev, isOnline: false }));
 
     window.addEventListener('online', handleOnline);
@@ -185,7 +183,7 @@ export default function App() {
   }, [loadAllDatabaseData]);
 
   // Trigger Sync with Supabase
-  const handleTriggerSync = async () => {
+  const handleTriggerSync = useCallback(async () => {
     setSyncStatus((prev) => ({ ...prev, isSyncing: true }));
     const res = await syncLocalToSupabase();
     setSyncStatus((prev) => ({
@@ -195,22 +193,32 @@ export default function App() {
       lastError: res.error
     }));
     await loadAllDatabaseData();
-  };
+  }, [loadAllDatabaseData]);
 
   // عند تسجيل الدخول (أو استعادة جلسة محفوظة): فعّل حالة الاتصال وزامن تلقائيًا
   const autoSyncBusy = React.useRef(false);
+  const runAutomaticSync = useCallback(async () => {
+    if (!navigator.onLine || autoSyncBusy.current) return;
+    autoSyncBusy.current = true;
+    try {
+      const connection = await testSupabaseConnection();
+      setSyncStatus((prev) => ({
+        ...prev,
+        isOnline: connection.ok,
+        lastError: connection.ok ? null : connection.message
+      }));
+      if (connection.ok) await handleTriggerSync();
+    } finally {
+      autoSyncBusy.current = false;
+    }
+  }, [handleTriggerSync]);
+
   useEffect(() => {
     const off = onAuthChange((s) => {
-      if (!s.signedIn || autoSyncBusy.current) return;
-      autoSyncBusy.current = true;
-      testSupabaseConnection()
-        .then((r) => setSyncStatus((prev) => ({ ...prev, isOnline: r.ok })))
-        .then(() => handleTriggerSync())
-        .finally(() => { autoSyncBusy.current = false; });
+      if (s.signedIn) void runAutomaticSync();
     });
     return off;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [runAutomaticSync]);
 
   // Urgent deadlines count calculation
   const urgentDeadlinesCount = deadlines.filter((d) => {
