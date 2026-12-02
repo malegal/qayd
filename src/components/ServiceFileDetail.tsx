@@ -167,12 +167,18 @@ export const ServiceFileDetail: React.FC<Props> = ({ file, stages, fees, payment
     if (!amount || amount <= 0 || !caseId) return;
     const date = getTodayDateString();
     if (moveKind === 'payment') {
-      await db.payments.add({ case_id: caseId, legal_file_id: file.id, amount, date, note: moveNote.trim() || 'دفعة أتعاب' } as PaymentRecord);
+      const paymentId = await db.payments.add({ case_id: caseId, legal_file_id: file.id, amount, date, note: moveNote.trim() || 'دفعة أتعاب' } as PaymentRecord);
+      const payment = await db.payments.get(paymentId);
+      if (payment) await db.pendingOperations.add({ operation: 'insert_payment', data: payment, timestamp: Date.now() });
       if (fee) {
-        await db.fees.update(fee.case_id, { paid: fee.paid + amount, remaining: Math.max(0, fee.total - fee.paid - amount), updated_at: new Date().toISOString() });
+        const updatedFee = { ...fee, paid: fee.paid + amount, remaining: Math.max(0, fee.total - fee.paid - amount), updated_at: new Date().toISOString() };
+        await db.fees.put(updatedFee);
+        await db.pendingOperations.add({ operation: 'upsert_fee', data: updatedFee, timestamp: Date.now() });
       }
     } else {
-      await db.expenses.add({ office_id: OFFICE_INFO.id, case_id: caseId, legal_file_id: file.id, amount, date, category: 'مصروف معاملة', description: moveNote.trim() } as ExpenseRecord);
+      const expenseId = await db.expenses.add({ office_id: OFFICE_INFO.id, case_id: caseId, legal_file_id: file.id, amount, date, category: 'مصروف معاملة', description: moveNote.trim() } as ExpenseRecord);
+      const expense = await db.expenses.get(expenseId);
+      if (expense) await db.pendingOperations.add({ operation: 'insert_expense', data: expense, timestamp: Date.now() });
     }
     setMoveAmount('');
     setMoveNote('');
@@ -182,7 +188,9 @@ export const ServiceFileDetail: React.FC<Props> = ({ file, stages, fees, payment
   const saveFee = async () => {
     const total = parseFloat(feeInput);
     if (!total || !caseId) return;
-    await db.fees.put({ case_id: caseId, legal_file_id: file.id, scope: 'stage', total, paid, remaining: Math.max(0, total - paid), updated_at: new Date().toISOString() });
+    const feeRecord = { case_id: caseId, legal_file_id: file.id, scope: 'stage' as const, total, paid, remaining: Math.max(0, total - paid), updated_at: new Date().toISOString() };
+    await db.fees.put(feeRecord);
+    await db.pendingOperations.add({ operation: 'upsert_fee', data: feeRecord, timestamp: Date.now() });
     setFeeInput('');
     onRefreshData();
   };

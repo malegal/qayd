@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   LegalFile,
   CaseStage,
@@ -14,6 +14,20 @@ import {
 import { ParsedClientIntake } from '../services/intakeParser';
 import { FeeEstimateResult } from '../services/feeCalculator';
 import { DEADLINE_PRESETS, addDaysToDate } from '../services/deadlinesEngine';
+import {
+  SESSION_OUTCOMES,
+  QUICK_DECISIONS,
+  SessionOutcomeValue,
+  normalizeDateInput,
+  formatArabicDate,
+  isCourtOffDay,
+  todayISO,
+  sortSessions,
+  sessionOrdinal,
+  dateWarnings,
+  validateNextDate,
+  planAfterHistorical
+} from '../services/sessionSequence';
 import {
   X,
   Plus,
@@ -167,6 +181,35 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
   const [sessionDecision, setSessionDecision] = useState('');
   const [sessionRequired, setSessionRequired] = useState('');
   const [sessionRecordType, setSessionRecordType] = useState<'upcoming' | 'historical'>('upcoming');
+  const [sessionOutcome, setSessionOutcome] = useState<SessionOutcomeValue>('adjourn');
+  const [sessionNextDate, setSessionNextDate] = useState('');
+  const [sessionAck, setSessionAck] = useState(false);
+  const [chainNote, setChainNote] = useState('');
+  const [caseSessions, setCaseSessions] = useState<CourtSession[]>([]);
+  const [sessionsVersion, setSessionsVersion] = useState(0);
+  const decisionRef = useRef<HTMLTextAreaElement>(null);
+
+  // جلسات القضية المختارة: للتنبيهات (تكرار/ترتيب) وللخط الزمني أثناء الإدخال
+  // تغيير القضية يصفّر التأكيد والرسالة فقط (وليس إعادة تحميل الجلسات بعد كل حفظ)
+  useEffect(() => {
+    setSessionAck(false);
+    setChainNote('');
+  }, [selectedCaseId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedCaseId) {
+      setCaseSessions([]);
+      return;
+    }
+    db.sessions
+      .where('case_id')
+      .equals(selectedCaseId)
+      .toArray()
+      .then((rows) => { if (!cancelled) setCaseSessions(sortSessions(rows)); })
+      .catch((err) => console.error('تعذر تحميل جلسات القضية:', err));
+    return () => { cancelled = true; };
+  }, [selectedCaseId, sessionsVersion]);
 
   // Single Deadline Tab
   const [deadlinePreset, setDeadlinePreset] = useState('appeal');
@@ -293,12 +336,15 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
 
   // Generate unique valid MJ file code: MJ-26-XXXXX-XXXX
   const generateMJCode = () => {
-    const yr = '26';
-    const randNum = String(Math.floor(10000 + Math.random() * 90000));
+    const yr = String(new Date().getFullYear()).slice(-2);
+    // الكود يُستخدم كبيانات دخول لبوابة الموكل، فنستخدم مولّدًا عشوائيًا آمنًا بدل Math.random
+    const bytes = new Uint32Array(5);
+    crypto.getRandomValues(bytes);
+    const randNum = String(10000 + (bytes[0] % 90000));
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let randCode = '';
-    for (let i = 0; i < 4; i++) {
-      randCode += chars.charAt(Math.floor(Math.random() * chars.length));
+    for (let i = 1; i <= 4; i++) {
+      randCode += chars.charAt(bytes[i] % chars.length);
     }
     return `MJ-${yr}-${randNum}-${randCode}`;
   };
@@ -439,6 +485,12 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
         await db.pendingOperations.add({ operation: 'upsert_legal_file', data: legalFile, timestamp: Date.now() });
         await db.pendingOperations.add({ operation: 'insert_case', data: caseStage, timestamp: Date.now() });
         if (session) await db.pendingOperations.add({ operation: 'insert_session', data: session, timestamp: Date.now() });
+        for (const party of parties) {
+          await db.pendingOperations.add({ operation: 'insert_case_party', data: party, timestamp: Date.now() });
+        }
+        if (fee) await db.pendingOperations.add({ operation: 'upsert_fee', data: fee, timestamp: Date.now() });
+        if (payment) await db.pendingOperations.add({ operation: 'insert_payment', data: payment, timestamp: Date.now() });
+        if (expense) await db.pendingOperations.add({ operation: 'insert_expense', data: expense, timestamp: Date.now() });
       });
       onRefreshData();
       onClose();
@@ -448,23 +500,59 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
     }
   };
 
+  // ---- مشتقات نموذج الجلسة (تُحسب عند كل عرض) ----
+  const isHistoricalSession = sessionRecordType === 'historical';
+  const sessionDateIso = normalizeDateInput(sessionDate);
+  const selectedOutcome = SESSION_OUTCOMES.find((o) => o.value === sessionOutcome) || SESSION_OUTCOMES[0];
+  const usesNextDate = isHistoricalSession && selectedOutcome.needsNext;
+  const nextDateIso = normalizeDateInput(sessionNextDate);
+  const nextDateError: string | null = !usesNextDate || !sessionNextDate.trim()
+    ? null
+    : !nextDateIso
+      ? 'تاريخ التأجيل غير صالح'
+      : sessionDateIso
+        ? validateNextDate({ sessionDate: sessionDateIso, sessionTime, nextDate: nextDateIso, nextTime: sessionTime })
+        : null;
+  const sessionWarnings: string[] = [
+    ...(sessionDateIso
+      ? dateWarnings({ date: sessionDateIso, mode: sessionRecordType, existing: caseSessions, today: todayISO() })
+      : []),
+    ...(usesNextDate && nextDateIso && !nextDateError && isCourtOffDay(nextDateIso)
+      ? [`تاريخ ${selectedOutcome.nextLabel} (${formatArabicDate(nextDateIso)}) يوم عطلة قضائية عادةً`]
+      : [])
+  ];
+  const sessionSaveBlocked =
+    !selectedCaseId ||
+    !sessionDateIso ||
+    !!nextDateError ||
+    (usesNextDate && selectedOutcome.value === 'reserved' && !nextDateIso) ||
+    (sessionWarnings.length > 0 && !sessionAck);
+
   const handleCreateSessionOnly = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCaseId || !sessionDate) return;
+    if (sessionSaveBlocked || !sessionDateIso) return;
 
+    const date = sessionDateIso;
+    const today = todayISO();
     const matchedCase = cases.find((c) => c.id === selectedCaseId);
     const now = new Date().toISOString();
+    const stamp = Date.now();
+
+    const plan = isHistoricalSession
+      ? planAfterHistorical({ outcome: sessionOutcome, nextDate: usesNextDate ? nextDateIso : null, today })
+      : ({ action: 'none' } as const);
+
     const session: CourtSession = {
-      id: `SESS-${Date.now()}`,
+      id: `SESS-${stamp}`,
       office_id: OFFICE_INFO.id,
       case_id: selectedCaseId,
       legal_file_id: matchedCase?.legal_file_id,
-      session_date: sessionDate,
+      session_date: date,
       session_time: sessionTime,
-      roll: sessionRoll || '1',
-      case_status: sessionRecordType === 'historical' ? 'منعقدة' : 'مؤجلة',
+      roll: sessionRoll.trim() || (isHistoricalSession ? undefined : '1'),
+      case_status: isHistoricalSession ? selectedOutcome.status : 'مؤجلة',
       court_name: matchedCase?.court_name || 'محكمة كلي',
-      decision: sessionDecision || (sessionRecordType === 'historical' ? undefined : 'حضور ومتابعة سير الدعوى'),
+      decision: sessionDecision.trim() || (isHistoricalSession ? undefined : 'حضور ومتابعة سير الدعوى'),
       required_action: sessionRequired || '',
       required_when: 'before',
       responsible_name: OFFICE_INFO.lawyerName,
@@ -472,10 +560,34 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
       updated_at: now
     };
 
+    // تأجيل إلى اليوم أو المستقبل: تُنشأ الجلسة القادمة مباشرة وتتصل السلسلة التاريخية بالحالية
+    const alreadyThere = plan.action === 'create-upcoming' && caseSessions.some((s) => s.session_date.slice(0, 10) === plan.nextDate);
+    const upcoming: CourtSession | null = plan.action === 'create-upcoming' && !alreadyThere
+      ? {
+          id: `SESS-${stamp}-N`,
+          office_id: OFFICE_INFO.id,
+          case_id: selectedCaseId,
+          legal_file_id: matchedCase?.legal_file_id,
+          session_date: plan.nextDate,
+          session_time: sessionTime,
+          case_status: 'مؤجلة',
+          court_name: matchedCase?.court_name || 'محكمة كلي',
+          decision: selectedOutcome.value === 'reserved' ? 'النطق بالحكم' : undefined,
+          required_when: 'before',
+          responsible_name: OFFICE_INFO.lawyerName,
+          created_at: now,
+          updated_at: now
+        }
+      : null;
+
     try {
       await db.transaction('rw', [db.sessions, db.pendingOperations], async () => {
         await db.sessions.add(session);
         await db.pendingOperations.add({ operation: 'insert_session', data: session, timestamp: Date.now() });
+        if (upcoming) {
+          await db.sessions.add(upcoming);
+          await db.pendingOperations.add({ operation: 'insert_session', data: upcoming, timestamp: Date.now() });
+        }
       });
     } catch (err: any) {
       alert(`تعذر حفظ الجلسة: ${err?.message || 'خطأ في قاعدة البيانات المحلية'}`);
@@ -483,15 +595,34 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
     }
 
     onRefreshData();
-    if (sessionRecordType === 'historical') {
-      // إبقاء النموذج مفتوحًا لتسجيل التسلسل التاريخي جلسةً بعد جلسة.
-      setSessionDate('');
-      setSessionTime('09:30');
-      setSessionRoll('');
-      setSessionDecision('');
-      setSessionRequired('');
-    } else {
+    setSessionsVersion((v) => v + 1);
+    if (!isHistoricalSession) {
       onClose();
+      return;
+    }
+
+    // إبقاء النموذج مفتوحًا لتسجيل التسلسل التاريخي جلسةً بعد جلسة (من الأقدم للأحدث)
+    setSessionDecision('');
+    setSessionRequired('');
+    setSessionRoll('');
+    setSessionAck(false);
+    setSessionOutcome('adjourn');
+    setSessionNextDate('');
+    if (plan.action === 'prefill') {
+      setSessionDate(plan.nextDate);
+      setChainNote(`تم الحفظ. السجل التالي معبّأ بتاريخ ${formatArabicDate(plan.nextDate)}؛ عدّله إن انعقدت الجلسة في يوم آخر.`);
+      window.setTimeout(() => decisionRef.current?.focus(), 50);
+    } else {
+      setSessionDate('');
+      setChainNote(
+        plan.action === 'create-upcoming'
+          ? alreadyThere
+            ? `تم الحفظ. للقضية جلسة قادمة مسجلة بنفس التاريخ (${formatArabicDate(plan.nextDate)}) فلم تُكرَّر. اكتملت السلسلة.`
+            : `تم الحفظ وأُنشئت الجلسة القادمة بتاريخ ${formatArabicDate(plan.nextDate)}. اكتملت السلسلة.`
+          : plan.action === 'end'
+            ? 'تم الحفظ. القضية منتهية بهذا القرار ولا جلسة تالية.'
+            : 'تم الحفظ. لم يُحدَّد موعد للجلسة التالية.'
+      );
     }
   };
 
@@ -526,7 +657,7 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
     const val = parseFloat(standaloneExpenseAmount) || 0;
     if (val <= 0) return;
 
-    await db.expenses.add({
+    const expenseId = await db.expenses.add({
       id: Date.now(),
       office_id: OFFICE_INFO.id,
       case_id: selectedCaseId || undefined,
@@ -535,6 +666,8 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
       category: standaloneExpenseCat,
       description: 'سداد رسمي موثق'
     });
+    const expense = await db.expenses.get(expenseId);
+    if (expense) await db.pendingOperations.add({ operation: 'insert_expense', data: expense, timestamp: Date.now() });
 
     onRefreshData();
     onClose();
@@ -1188,32 +1321,63 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
                 <label className="block font-semibold mb-1">نوع السجل</label>
                 <select
                   value={sessionRecordType}
-                  onChange={(e) => setSessionRecordType(e.target.value as 'upcoming' | 'historical')}
+                  onChange={(e) => {
+                    setSessionRecordType(e.target.value as 'upcoming' | 'historical');
+                    setSessionAck(false);
+                    setChainNote('');
+                  }}
                   className="w-full h-9 px-3 bg-white border border-[#E5E1D8] rounded"
                 >
                   <option value="upcoming">جلسة قادمة / مؤجلة</option>
                   <option value="historical">جلسة سابقة / منعقدة</option>
                 </select>
                 <p className="mt-1 text-[0.6875rem] text-[#5A6472]">
-                  {sessionRecordType === 'historical'
-                    ? 'يمكن اختيار أي تاريخ سابق. بعد الحفظ سيبقى النموذج مفتوحًا لإدخال الجلسة السابقة التالية.'
-                    : 'لا يوجد قيد يمنع تصحيح أو تسجيل تاريخ الجلسة يدويًا.'}
+                  {isHistoricalSession
+                    ? 'أدخل الجلسات من الأقدم إلى الأحدث. بعد كل حفظ يُعبَّأ تاريخ الجلسة التالية من «التأجيل إلى».'
+                    : 'جلسة قادمة بتاريخ اليوم أو بعده.'}
                 </p>
               </div>
+
+              {selectedCaseId && (
+                <div className="p-3 bg-[#FBFAF7] border border-[#E5E1D8] rounded">
+                  <div className="font-semibold mb-1">جلسات القضية المسجلة ({caseSessions.length})</div>
+                  {caseSessions.length === 0 ? (
+                    <p className="text-[0.6875rem] text-[#5A6472]">لا جلسات مسجلة بعد؛ ستكون هذه أول جلسة للقضية.</p>
+                  ) : (
+                    <ol className="max-h-32 overflow-y-auto space-y-0.5">
+                      {caseSessions.map((s, i) => (
+                        <li key={s.id} className="flex gap-2 text-[0.6875rem]">
+                          <span className="font-bold tabular-nums w-5 shrink-0">{i + 1}</span>
+                          <span className="tabular-nums shrink-0">{formatArabicDate(s.session_date.slice(0, 10)) || s.session_date}</span>
+                          <span className="text-[#5A6472] truncate">{s.decision || s.case_status}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              )}
+
+              {chainNote && (
+                <div className="p-2.5 bg-[#F0FDF4] border border-[#DCFCE7] text-[#17734E] rounded font-semibold">{chainNote}</div>
+              )}
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block font-semibold mb-1">تاريخ الجلسة</label>
                   <input
-                    type={sessionRecordType === 'historical' ? 'text' : 'date'}
+                    type={isHistoricalSession ? 'text' : 'date'}
                     required
                     value={sessionDate}
-                    onChange={(e) => setSessionDate(e.target.value)}
-                    placeholder={sessionRecordType === 'historical' ? 'YYYY-MM-DD' : undefined}
-                    inputMode={sessionRecordType === 'historical' ? 'numeric' : undefined}
-                    className="w-full h-9 px-2 bg-white border border-[#E5E1D8] rounded"
+                    onChange={(e) => { setSessionDate(e.target.value); setSessionAck(false); }}
+                    onBlur={() => {
+                      const n = normalizeDateInput(sessionDate);
+                      if (n && n !== sessionDate) setSessionDate(n);
+                    }}
+                    placeholder={isHistoricalSession ? '16/5/2024' : undefined}
+                    inputMode={isHistoricalSession ? 'numeric' : undefined}
+                    dir="ltr"
+                    className="w-full h-9 px-2 bg-white border border-[#E5E1D8] rounded text-right tabular-nums"
                   />
-                  {sessionRecordType === 'historical' && <p className="mt-1 text-[0.625rem] text-[#5A6472]">اكتب التاريخ بصيغة 2024-05-16</p>}
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">الساعة</label>
@@ -1236,10 +1400,59 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
                   />
                 </div>
               </div>
+              {sessionDate.trim() && (
+                sessionDateIso ? (
+                  <p className="-mt-2 text-[0.6875rem] text-[#17734E] font-semibold">
+                    {formatArabicDate(sessionDateIso)}
+                    {selectedCaseId ? ` · ستكون الجلسة رقم ${sessionOrdinal(caseSessions, sessionDateIso)}` : ''}
+                  </p>
+                ) : (
+                  <p className="-mt-2 text-[0.6875rem] text-[#A6403A] font-semibold">
+                    تاريخ غير صالح. اكتبه مثل 2024-05-16 أو 16/5/2024
+                  </p>
+                )
+              )}
+
+              {isHistoricalSession && (
+                <div>
+                  <label className="block font-semibold mb-1">نتيجة الجلسة</label>
+                  <div className="flex flex-wrap gap-2">
+                    {SESSION_OUTCOMES.map((o) => (
+                      <button
+                        key={o.value}
+                        type="button"
+                        onClick={() => { setSessionOutcome(o.value); setSessionAck(false); if (!o.needsNext) setSessionNextDate(''); }}
+                        className={`px-3 h-8 rounded border font-semibold cursor-pointer ${
+                          sessionOutcome === o.value
+                            ? 'bg-[#0B1A2A] text-[#D3AD6E] border-[#0B1A2A]'
+                            : 'bg-white text-[#0B1A2A] border-[#E5E1D8] hover:bg-[#F3EFE6]'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block font-semibold mb-1">قرار الجلسة / ما تم</label>
+                {isHistoricalSession && sessionOutcome === 'adjourn' && (
+                  <div className="flex flex-wrap gap-1.5 mb-1.5">
+                    {QUICK_DECISIONS.map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => setSessionDecision((cur) => (cur.trim() ? `${cur.trim()} - ${q}` : q))}
+                        className="px-2 h-6 rounded bg-[#F3EFE6] hover:bg-[#E5E1D8] text-[0.6875rem] cursor-pointer"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <textarea
+                  ref={decisionRef}
                   rows={2}
                   value={sessionDecision}
                   onChange={(e) => setSessionDecision(e.target.value)}
@@ -1247,6 +1460,37 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
                   className="w-full p-2.5 bg-white border border-[#E5E1D8] rounded"
                 />
               </div>
+
+              {usesNextDate && (
+                <div className="p-3 bg-[#FAF8F3] border border-[#D3AD6E]/60 rounded space-y-1">
+                  <label className="block font-semibold">
+                    {selectedOutcome.nextLabel}
+                    {selectedOutcome.value === 'reserved' && <span className="text-[#A6403A]"> *</span>}
+                  </label>
+                  <input
+                    type="text"
+                    value={sessionNextDate}
+                    onChange={(e) => { setSessionNextDate(e.target.value); setSessionAck(false); }}
+                    onBlur={() => {
+                      const n = normalizeDateInput(sessionNextDate);
+                      if (n && n !== sessionNextDate) setSessionNextDate(n);
+                    }}
+                    placeholder="16/6/2024"
+                    inputMode="numeric"
+                    dir="ltr"
+                    className="w-full h-9 px-2 bg-white border border-[#E5E1D8] rounded text-right tabular-nums"
+                  />
+                  {nextDateError ? (
+                    <p className="text-[0.6875rem] text-[#A6403A] font-semibold">{nextDateError}</p>
+                  ) : nextDateIso ? (
+                    <p className="text-[0.6875rem] text-[#17734E] font-semibold">{formatArabicDate(nextDateIso)}</p>
+                  ) : (
+                    <p className="text-[0.6875rem] text-[#5A6472]">
+                      اتركه فارغًا إن لم يُحدَّد موعد. إن كان في الماضي يُعبَّأ به السجل التالي، وإن كان اليوم أو بعده تُنشأ الجلسة القادمة تلقائيًا.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="block font-semibold mb-1">المطلوب بالجلسة (إعلان، مستند، أمانة...)</label>
@@ -1259,19 +1503,32 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
                 />
               </div>
 
+              {sessionWarnings.length > 0 && (
+                <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded space-y-1.5">
+                  {sessionWarnings.map((w) => (
+                    <p key={w} className="text-[#92400E] font-semibold">⚠ {w}</p>
+                  ))}
+                  <label className="flex items-center gap-2 pt-1 cursor-pointer font-semibold">
+                    <input type="checkbox" checked={sessionAck} onChange={(e) => setSessionAck(e.target.checked)} />
+                    أؤكد صحة التاريخ رغم التنبيه
+                  </label>
+                </div>
+              )}
+
               <div className="pt-3 flex justify-end gap-3 border-t border-[#E5E1D8]">
                 <button
                   type="button"
                   onClick={onClose}
                   className="px-4 py-2 font-semibold text-[#5A6472]"
                 >
-                  إلغاء
+                  {isHistoricalSession ? 'إنهاء' : 'إلغاء'}
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 font-bold text-[#0B1A2A] bg-[#D3AD6E] hover:bg-[#dfb97d] rounded"
+                  disabled={sessionSaveBlocked}
+                  className="px-5 py-2 font-bold text-[#0B1A2A] bg-[#D3AD6E] hover:bg-[#dfb97d] rounded disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {sessionRecordType === 'historical' ? 'إدراج الجلسة السابقة وإضافة جلسة أخرى' : 'إدراج الجلسة في الرول'}
+                  {isHistoricalSession ? 'حفظ الجلسة وإدخال التالية' : 'إدراج الجلسة في الرول'}
                 </button>
               </div>
             </form>

@@ -135,13 +135,15 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
-  createWindow();
+if (gotTheLock) {
+  app.whenReady().then(() => {
+    createWindow();
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
   });
-});
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
@@ -169,8 +171,10 @@ ipcMain.handle('open-office-root', async () => {
 // 3. Open a specific case folder on local device
 ipcMain.handle('open-case-folder', async (event, folderName) => {
   try {
-    if (!folderName) return { success: false, error: 'اسم المجلد غير محدد' };
+    if (typeof folderName !== 'string' || !folderName.trim()) return { success: false, error: 'اسم المجلد غير محدد' };
     const safeName = folderName.replace(/[\/\\:*?"<>|]/g, '_').trim();
+    // يمنع الأسماء المكوّنة من نقاط فقط (.. أو .) حتى لا يخرج المسار من مجلد القضايا
+    if (/^\.+$/.test(safeName)) return { success: false, error: 'اسم المجلد غير صالح' };
 
     // Check cases dir first, then archive dir
     for (const base of [getCasesDir(), getArchiveDir()]) {
@@ -228,6 +232,8 @@ ipcMain.handle('open-local-folder', async (event, folderPath) => {
     if (!fs.existsSync(folderPath)) {
       fs.mkdirSync(folderPath, { recursive: true });
     }
+    // يُفتح المجلدات فقط؛ فتح ملف عبر هذا المسار قد يشغّله ببرنامج خارجي
+    if (!fs.statSync(folderPath).isDirectory()) return { success: false, error: 'المسار ليس مجلدًا' };
     return await openLinuxPath(folderPath);
   } catch (e) {
     return { success: false, error: e.message };

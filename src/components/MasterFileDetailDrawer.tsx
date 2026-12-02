@@ -279,6 +279,7 @@ export const MasterFileDetailDrawer: React.FC<MasterFileDetailDrawerProps> = ({
     };
 
     await db.fileDocuments.add(newDoc);
+    await db.pendingOperations.add({ operation: 'insert_file_document', data: newDoc, timestamp: Date.now() });
     setIsAddingDoc(false);
     setDocName('');
     setDocNotes('');
@@ -298,6 +299,8 @@ export const MasterFileDetailDrawer: React.FC<MasterFileDetailDrawerProps> = ({
       session_date: isNowSubmitted ? (doc.session_date || today) : doc.session_date,
       updated_at: new Date().toISOString()
     });
+    const updated = await db.fileDocuments.get(doc.id);
+    if (updated) await db.pendingOperations.add({ operation: 'update_file_document', data: updated, timestamp: Date.now() });
     onRefreshData();
   };
 
@@ -306,6 +309,8 @@ export const MasterFileDetailDrawer: React.FC<MasterFileDetailDrawerProps> = ({
       bring_to_session: !currentVal,
       updated_at: new Date().toISOString()
     });
+    const updated = await db.fileDocuments.get(docId);
+    if (updated) await db.pendingOperations.add({ operation: 'update_file_document', data: updated, timestamp: Date.now() });
     onRefreshData();
   };
 
@@ -316,6 +321,8 @@ export const MasterFileDetailDrawer: React.FC<MasterFileDetailDrawerProps> = ({
       submitted_to_court: isCourt,
       updated_at: new Date().toISOString()
     });
+    const updated = await db.fileDocuments.get(docId);
+    if (updated) await db.pendingOperations.add({ operation: 'update_file_document', data: updated, timestamp: Date.now() });
     onRefreshData();
   };
 

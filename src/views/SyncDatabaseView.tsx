@@ -284,43 +284,6 @@ export const SyncDatabaseView: React.FC<SyncDatabaseViewProps> = ({
             )}
           </div>
         </div>
-
-        {/* Fedora Linux Desktop Application Build Card */}
-        <div className="md:col-span-2 bg-[#FAF8F3] border-2 border-[#D3AD6E] p-5 rounded shadow-xs space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#D5D0C5]">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded bg-[#0B1A2A] text-[#D3AD6E] flex items-center justify-center font-bold text-base shrink-0 shadow-xs">
-                🐧
-              </div>
-              <div>
-                <h2 className="text-xs font-bold text-[#0B1A2A]">
-                  حزمة سطح المكتب لنظام لينكس فيدورا (Fedora Linux Desktop App)
-                </h2>
-                <span className="text-[0.625rem] text-[#5A6472]">
-                  حزمة متكاملة جاهزة لبناء ملفات التثبيت (RPM و AppImage) مع دعم فتح المجلدات المحلية
-                </span>
-              </div>
-            </div>
-            <span className="px-2.5 py-1 rounded text-[0.6875rem] font-bold bg-[#0B1A2A] text-[#D3AD6E] self-start sm:self-auto">
-              ✓ حزمة جاهزة للبناء
-            </span>
-          </div>
-
-          <p className="text-[0.6875rem] text-[#5A6472] leading-relaxed">
-            تحتوي هذه الحزمة المضغوطة على محرك Electron لنظام لينكس، وجسور التواصل مع نظام الملفات المحلي عبر <code className="bg-white px-1 py-0.5 rounded border border-[#E5E1D8] text-[#0B1A2A] font-mono">xdg-open</code> لفتح مجلدات القضايا في ملفات جنوم (Nautilus)، وملف الإطلاق المكتبي <code className="bg-white px-1 py-0.5 rounded border border-[#E5E1D8] text-[#0B1A2A] font-mono">qayd.desktop</code>، مع دليل أوامر البناء <code className="bg-white px-1 py-0.5 rounded border border-[#E5E1D8] text-[#0B1A2A] font-mono">README-FEDORA-BUILD.md</code>.
-          </p>
-
-          <div className="flex items-center gap-3 pt-1">
-            <a
-              href="/qayd-desktop-linux.zip"
-              download="qayd-desktop-linux.zip"
-              className="h-9 px-4 text-xs font-bold text-[#0B1A2A] bg-[#D3AD6E] hover:bg-[#dfb97d] rounded shadow-xs transition-all flex items-center gap-2 cursor-pointer no-underline"
-            >
-              <Download size={15} />
-              <span>تحميل حزمة فيدورا المضغوطة (qayd-desktop-linux.zip)</span>
-            </a>
-          </div>
-        </div>
       </div>
     </div>
   );

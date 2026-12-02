@@ -64,7 +64,7 @@ export async function verifyLoginLink(link: string): Promise<{ ok: boolean; mess
     const accessToken = hashParams.get('access_token');
     const refreshToken = hashParams.get('refresh_token');
     const hashError = hashParams.get('error_description') || hashParams.get('error');
-    if (hashError) return { ok: false, message: explain({ message: decodeURIComponent(hashError) }) };
+    if (hashError) return { ok: false, message: explain({ message: hashError }) };
     if (accessToken && refreshToken) {
       const { error } = await supabase.auth.setSession({
         access_token: accessToken,

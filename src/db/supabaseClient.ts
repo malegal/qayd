@@ -66,21 +66,56 @@ const SESSION_SYNC_COLUMNS = new Set([
   'responsible_user_id', 'followup_date', 'notes', 'responsible_name', 'session_status',
   'stage_id', 'main_file_code', 'main_file_id'
 ]);
+const PARTY_SYNC_COLUMNS = new Set([
+  'id', 'office_id', 'case_id', 'legal_file_id', 'party_type', 'name', 'role', 'phone',
+  'national_id', 'email', 'address', 'power_of_attorney_number', 'power_of_attorney_year',
+  'notary_office', 'notes', 'created_at', 'updated_at'
+]);
+const FEE_SYNC_COLUMNS = new Set([
+  'case_id', 'total', 'paid', 'remaining', 'notes', 'created_at', 'updated_at'
+]);
+const PAYMENT_SYNC_COLUMNS = new Set([
+  'id', 'case_id', 'amount', 'date', 'note', 'created_at', 'updated_at'
+]);
+const EXPENSE_SYNC_COLUMNS = new Set([
+  'id', 'office_id', 'case_id', 'office_file_id', 'amount', 'expense_date', 'category',
+  'description', 'receipt_path', 'created_by', 'created_at', 'updated_at'
+]);
+const FINANCIAL_SYNC_COLUMNS = new Set([
+  'id', 'office_id', 'transaction_type', 'transaction_scope', 'case_id', 'office_file_id',
+  'amount', 'transaction_date', 'category', 'description', 'payment_method', 'paid_from',
+  'receipt_path', 'created_by', 'created_at', 'updated_at'
+]);
+const DOCUMENT_SYNC_COLUMNS = new Set([
+  'id', 'office_id', 'case_id', 'office_file_id', 'name', 'local_path', 'operation', 'created_at'
+]);
 function pick(obj: any, cols: Set<string>) {
   const out: any = {};
   for (const [k, v] of Object.entries(obj || {})) if (cols.has(k)) out[k] = v;
   return out;
 }
 
-function mapCasePayload(source: any) {
+// القيم التي يقبلها قيد CHECK في عمود cases.proceeding_type على الخادم
+const SERVER_PROCEEDING_TYPES = new Set([
+  'first_instance', 'appeal', 'cassation', 'retrial', 'opposition',
+  'enforcement', 'execution_objection', 'other'
+]);
+
+/** يحوّل نوع المرحلة المحلي (ومنه registration وadministrative_high) إلى قيمة يقبلها الخادم. */
+export function toServerProceedingType(kind?: string | null): string {
+  if (!kind) return 'first_instance';
+  return SERVER_PROCEEDING_TYPES.has(kind) ? kind : 'other';
+}
+
+export function mapCasePayload(source: any) {
   const payload = pick(source, CASE_SYNC_COLUMNS);
-  payload.proceeding_type = payload.proceeding_type || source.stage_kind || 'first_instance';
+  payload.proceeding_type = toServerProceedingType(payload.proceeding_type || source?.stage_kind);
   payload.importance = payload.importance || 'normal';
   payload.case_code = payload.case_code || payload.main_file_code || payload.id;
   return payload;
 }
 
-function mapSessionPayload(source: any) {
+export function mapSessionPayload(source: any) {
   const payload = pick(source, SESSION_SYNC_COLUMNS);
   const status = String(source.case_status || '');
   payload.session_status = source.session_status || (
@@ -89,7 +124,7 @@ function mapSessionPayload(source: any) {
   return payload;
 }
 
-function mapLegalFilePayload(source: any) {
+export function mapLegalFilePayload(source: any) {
   const payload = pick(source, LEGAL_FILE_SYNC_COLUMNS);
   if (payload.file_type === 'procedural') payload.file_type = 'government_service';
   payload.metadata = payload.metadata || {};
@@ -101,11 +136,63 @@ const TABLE_FOR_OP: Record<string, string> = {
   update_case: 'cases',
   insert_session: 'sessions',
   update_session: 'sessions',
-  upsert_legal_file: 'legal_files'
+  upsert_legal_file: 'legal_files',
+  insert_case_party: 'case_parties',
+  update_case_party: 'case_parties',
+  upsert_fee: 'fees',
+  insert_payment: 'payments',
+  update_payment: 'payments',
+  insert_expense: 'expenses',
+  update_expense: 'expenses',
+  insert_financial_transaction: 'financial_transactions',
+  update_financial_transaction: 'financial_transactions',
+  insert_file_document: 'file_documents',
+  update_file_document: 'file_documents'
 };
 
-/** يرفع الطابور ويُرجع الحقيقة: ما نجح وما فشل. العمليات الفاشلة تبقى في الطابور ولا تُعدّ نجاحاً. */
-export async function syncLocalToSupabase(): Promise<{ synced: number; error: string | null }> {
+const CONFLICT_FOR_TABLE: Record<string, string> = {
+  legal_files: 'id', cases: 'id', sessions: 'id', case_parties: 'id', fees: 'case_id',
+  payments: 'id', expenses: 'id', financial_transactions: 'id', file_documents: 'id'
+};
+
+function mapPayloadForTable(table: string, source: any) {
+  if (table === 'sessions') return mapSessionPayload(source);
+  if (table === 'cases') return mapCasePayload(source);
+  if (table === 'legal_files') return mapLegalFilePayload(source);
+  if (table === 'case_parties') return pick(source, PARTY_SYNC_COLUMNS);
+  if (table === 'fees') return pick(source, FEE_SYNC_COLUMNS);
+  if (table === 'payments') return pick(source, PAYMENT_SYNC_COLUMNS);
+  if (table === 'expenses') {
+    const payload = pick(source, EXPENSE_SYNC_COLUMNS);
+    if (source.date && !payload.expense_date) payload.expense_date = source.date;
+    if (source.legal_file_id && !payload.office_file_id) payload.office_file_id = source.legal_file_id;
+    return payload;
+  }
+  if (table === 'financial_transactions') return pick(source, FINANCIAL_SYNC_COLUMNS);
+  if (table === 'file_documents') {
+    const payload = pick(source, DOCUMENT_SYNC_COLUMNS);
+    if (source.legal_file_id && !payload.office_file_id) payload.office_file_id = source.legal_file_id;
+    if (source.file_path && !payload.local_path) payload.local_path = source.file_path;
+    return payload;
+  }
+  return source;
+}
+
+export type SyncResult = { synced: number; error: string | null };
+let syncInFlight: Promise<SyncResult> | null = null;
+
+/**
+ * يرفع الطابور ويُرجع الحقيقة: ما نجح وما فشل. العمليات الفاشلة تبقى في الطابور ولا تُعدّ نجاحاً.
+ * استدعاءان متزامنان (يدوي وتلقائي) يشتركان في تشغيل واحد بدل تشغيلين متوازيين.
+ */
+export function syncLocalToSupabase(): Promise<SyncResult> {
+  if (!syncInFlight) {
+    syncInFlight = runSync().finally(() => { syncInFlight = null; });
+  }
+  return syncInFlight;
+}
+
+async function runSync(): Promise<SyncResult> {
   try {
     const { data: auth } = await supabase.auth.getSession();
     if (!auth.session) {
@@ -115,20 +202,27 @@ export async function syncLocalToSupabase(): Promise<{ synced: number; error: st
     let count = 0;
     const failures: string[] = [];
 
+    // صف فشلت إحدى عملياته: نؤجّل كل عملياته اللاحقة حتى لا تُكتب نسخة أقدم فوق أحدث بعد إعادة المحاولة
+    const blockedRows = new Set<string>();
     for (const op of pending) {
       const table = TABLE_FOR_OP[op.operation];
       if (!table) { failures.push(`عملية غير مدعومة: ${op.operation}`); continue; }
-      let payload = op.data;
-      if (table === 'sessions') payload = mapSessionPayload(payload); // الرول ووقت الجلسة محليان فقط
-      if (table === 'cases') payload = mapCasePayload(payload);
-      if (table === 'legal_files') payload = mapLegalFilePayload(payload); // أعمدة الخادم الفعلية فقط
-      let { error } = await supabase.from(table).upsert([payload], { onConflict: 'id' });
+      const conflict = CONFLICT_FOR_TABLE[table] || 'id';
+      const rowIdentity = op.data?.[conflict] ?? op.data?.id ?? '';
+      const rowKey = `${table}:${rowIdentity}`;
+      if (rowIdentity && blockedRows.has(rowKey)) continue;
+      const payload = mapPayloadForTable(table, op.data);
+      let { error } = await supabase.from(table).upsert([payload], { onConflict: conflict });
       if (error && table === 'cases' && /column|schema cache/i.test(error.message || '')) {
         // خادم أقدم دون أعمدة المراحل: نعيد المحاولة بدونها (كما في التطبيق السابق)
         const { stage_kind, stage_order, main_file_code, ...legacy } = payload || {};
         ({ error } = await supabase.from(table).upsert([legacy], { onConflict: 'id' }));
       }
-      if (error) { failures.push(`${table}: ${error.message}`); continue; }
+      if (error) {
+        failures.push(`${table}: ${error.message}`);
+        if (rowIdentity) blockedRows.add(rowKey);
+        continue;
+      }
       if (op.id) await db.pendingOperations.delete(op.id);
       count++;
     }

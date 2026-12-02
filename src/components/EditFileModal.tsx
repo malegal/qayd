@@ -131,6 +131,10 @@ export const EditFileModal: React.FC<EditFileModalProps> = ({
         });
         await db.pendingOperations.add({ operation: 'upsert_legal_file', data: { ...file, ...filePatch }, timestamp: Date.now() });
         if (primaryCase) await db.pendingOperations.add({ operation: 'update_case', data: { ...primaryCase, ...casePatch }, timestamp: Date.now() });
+        const updatedParties = await db.caseParties.where('legal_file_id').equals(file.id).toArray();
+        for (const party of updatedParties) {
+          await db.pendingOperations.add({ operation: 'update_case_party', data: party, timestamp: Date.now() });
+        }
       });
 
       onSaved();

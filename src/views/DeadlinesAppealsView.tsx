@@ -52,6 +52,8 @@ export const DeadlinesAppealsView: React.FC<DeadlinesAppealsViewProps> = ({
     e.preventDefault();
     if (!appealingDeadline || !appealNumber.trim()) return;
 
+    try {
+    await db.transaction('rw', [db.deadlines, db.cases, db.sessions, db.pendingOperations], async () => {
     // 1. Update the deadline as appealed
     await db.deadlines.update(appealingDeadline.id, {
       completed: true,
@@ -69,7 +71,7 @@ export const DeadlinesAppealsView: React.FC<DeadlinesAppealsViewProps> = ({
       const parentCase = cases.find((c) => c.id === appealingDeadline.case_id);
       const newStageId = `CASE-APP-${Date.now()}`;
 
-      await db.cases.add({
+      const newStage = {
         id: newStageId,
         office_id: appealingDeadline.office_id,
         legal_file_id: appealingDeadline.legal_file_id,
@@ -81,7 +83,7 @@ export const DeadlinesAppealsView: React.FC<DeadlinesAppealsViewProps> = ({
         case_year: appealYear.trim(),
         court_name: appealCourt.trim(),
         circuit: 'دائرة الاستئناف المختصة',
-        city: 'القاهرة',
+        city: parentCase?.city || '',
         case_type: parentCase?.case_type || 'مدنية',
         case_subject: parentCase?.case_subject || 'طعن بالاستئناف',
         client_name: parentCase?.client_name || '',
@@ -91,11 +93,13 @@ export const DeadlinesAppealsView: React.FC<DeadlinesAppealsViewProps> = ({
         status: 'قيد النظر',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
-      });
+      } as typeof cases[number];
+      await db.cases.add(newStage);
+      await db.pendingOperations.add({ operation: 'insert_case', data: newStage, timestamp: Date.now() });
 
       // If first session provided, add to sessions
       if (appealFirstSession) {
-        await db.sessions.add({
+        const newSession = {
           id: `SESS-${Date.now()}`,
           office_id: appealingDeadline.office_id,
           case_id: newStageId,
@@ -107,9 +111,18 @@ export const DeadlinesAppealsView: React.FC<DeadlinesAppealsViewProps> = ({
           court_name: appealCourt.trim(),
           decision: 'أول جلسة لنظر الطعن بالاستئناف وتكليف المستأنف بإعلان صحيفة الاستئناف',
           required_action: 'إعلان صحيفة الطعن بالاستئناف وسداد الكفالة إن وجدت',
-          required_when: 'before'
-        });
+          required_when: 'before' as const,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        };
+        await db.sessions.add(newSession);
+        await db.pendingOperations.add({ operation: 'insert_session', data: newSession, timestamp: Date.now() });
       }
+    }
+    });
+    } catch (err: any) {
+      alert(`تعذر حفظ الطعن: ${err?.message || 'خطأ غير معروف'}`);
+      return;
     }
 
     setAppealingDeadline(null);

@@ -32,6 +32,8 @@ import {
   Info
 } from 'lucide-react';
 
+import { isTerminalStatus } from '../services/sessionSequence';
+
 interface TodayWorkspaceViewProps {
   sessions: CourtSession[];
   files: LegalFile[];
@@ -117,7 +119,7 @@ export const TodayWorkspaceView: React.FC<TodayWorkspaceViewProps> = ({
       .filter(([k, s]) => {
         const sDate = (s.session_date || '').slice(0, 10);
         if (!sDate || sDate >= todayStr) return false; // آخر جلسة للملف قادمة أو اليوم: لا يلزم ترحيل
-        if (['judged', 'dismissed', 'settled', 'منتهية بحكم', 'مشطوبة'].includes(s.case_status as string)) return false; // انتهت الدعوى
+        if (isTerminalStatus(s.case_status)) return false; // انتهت الدعوى (حكم أو شطب بكل الصيغ)
         const file = files.find((f) => f.id === k);
         if (file && (file.status === 'completed' || file.status === 'archived')) return false;
         return true;

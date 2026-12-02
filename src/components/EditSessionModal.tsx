@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CourtSession, db } from '../db/dexieDb';
 import { X, Save, Clock, Scale, Calendar, AlertCircle } from 'lucide-react';
+import { validateNextDate, isTerminalStatus, isCourtOffDay, formatArabicDate, sortSessions } from '../services/sessionSequence';
 
 interface EditSessionModalProps {
   isOpen: boolean;
@@ -30,6 +31,26 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
   const [nextDate, setNextDate] = useState('');
   const [nextTime, setNextTime] = useState('09:30');
   const [nextRequired, setNextRequired] = useState('');
+  // أقرب جلسة لاحقة مسجلة للقضية: إن وُجدت فالترحيل قد تم، ولا تُنشأ جلسة تالية ثانية
+  const [laterSession, setLaterSession] = useState<CourtSession | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLaterSession(null);
+    if (!session) return;
+    const current = session.session_date.slice(0, 10);
+    db.sessions
+      .where('case_id')
+      .equals(session.case_id)
+      .toArray()
+      .then((rows) => {
+        if (cancelled) return;
+        const later = sortSessions(rows).find((s) => s.id !== session.id && s.session_date.slice(0, 10) > current);
+        setLaterSession(later || null);
+      })
+      .catch((err) => console.error('تعذر فحص الجلسات اللاحقة:', err));
+    return () => { cancelled = true; };
+  }, [session]);
 
   useEffect(() => {
     if (session) {
@@ -66,9 +87,21 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (nextDate && nextDate <= sessionDate) {
-      alert('يجب أن يكون تاريخ الجلسة القادمة لاحقًا لتاريخ الجلسة الحالية');
-      return;
+    if (isSubmitting) return;
+    const effectiveNextDate = laterSession ? '' : nextDate;
+    if (effectiveNextDate) {
+      const problem = validateNextDate({ sessionDate, sessionTime, nextDate: effectiveNextDate, nextTime });
+      if (problem) {
+        alert(problem);
+        return;
+      }
+      if (isTerminalStatus(caseStatus)) {
+        alert(`الحالة «${caseStatus}» تنهي الدعوى ولا تجتمع مع جلسة تالية. غيّر الحالة أو اترك الجلسة القادمة فارغة.`);
+        return;
+      }
+      if (isCourtOffDay(effectiveNextDate) && !window.confirm(`تاريخ الجلسة القادمة (${formatArabicDate(effectiveNextDate)}) يوم عطلة قضائية عادةً. هل تؤكد؟`)) {
+        return;
+      }
     }
     setIsSubmitting(true);
     try {
@@ -78,7 +111,8 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
         roll: roll.trim() || undefined,
         court_name: courtName.trim(),
         circuit: circuit.trim(),
-        case_status: caseStatus,
+        // بعد التأجيل لا تبقى الجلسة «أول جلسة»
+        case_status: effectiveNextDate && caseStatus === 'أول جلسة' ? 'مؤجلة' : caseStatus,
         decision: decision.trim() || undefined,
         required_action: requiredAction.trim() || undefined,
         responsible_name: responsibleName.trim(),
@@ -92,13 +126,13 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
         if (updatedSession) await db.pendingOperations.add({ operation: 'update_session', data: updatedSession, timestamp: Date.now() });
 
         // إنشاء الجلسة القادمة عند تحديد تاريخ التأجيل
-        if (nextDate) {
+        if (effectiveNextDate) {
           const nextSession = {
-          id: `SESS-${Date.now()}`,
+          id: `SESS-${Date.now()}-N`,
           office_id: session.office_id,
           case_id: session.case_id,
           legal_file_id: session.legal_file_id,
-          session_date: nextDate,
+          session_date: effectiveNextDate,
           session_time: nextTime,
           case_status: 'مؤجلة',
           court_name: courtName.trim() || session.court_name,
@@ -117,6 +151,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
       onClose();
     } catch (err) {
       console.error('فشل تعديل بيانات الجلسة:', err);
+      alert('تعذر حفظ التعديلات. لم يُحفظ شيء، حاول مرة أخرى.');
     } finally {
       setIsSubmitting(false);
     }
@@ -227,6 +262,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                 onChange={(e) => setCaseStatus(e.target.value)}
                 className="w-full h-8.5 px-2.5 bg-white border border-[#D5D0C5] rounded text-xs font-semibold focus:border-[#0B1A2A] focus:outline-none"
               >
+                <option value="مؤجلة">مؤجلة</option>
                 <option value="مؤجلة للاطلاع">مؤجلة للاطلاع وتقديم المستندات</option>
                 <option value="محجوزة للحكم">محجوزة للحكم</option>
                 <option value="مرافعة">مرافعة شفوية</option>
@@ -287,7 +323,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                 <input
                   type="date"
                   value={nextDate}
-                  min={sessionDate || undefined}
+                  disabled={!!laterSession}
                   onChange={(e) => setNextDate(e.target.value)}
                   className="w-full h-8.5 px-2.5 bg-white border border-[#D5D0C5] rounded font-mono text-xs focus:border-[#0B1A2A] focus:outline-none"
                 />
@@ -297,6 +333,7 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                 <input
                   type="time"
                   value={nextTime}
+                  disabled={!!laterSession}
                   onChange={(e) => setNextTime(e.target.value)}
                   className="w-full h-8.5 px-2.5 bg-white border border-[#D5D0C5] rounded font-mono text-xs focus:border-[#0B1A2A] focus:outline-none"
                 />
@@ -306,14 +343,30 @@ export const EditSessionModal: React.FC<EditSessionModalProps> = ({
                 <input
                   type="text"
                   value={nextRequired}
+                  disabled={!!laterSession}
                   onChange={(e) => setNextRequired(e.target.value)}
                   className="w-full h-8.5 px-2.5 bg-white border border-[#D5D0C5] rounded text-xs focus:border-[#0B1A2A] focus:outline-none"
                 />
               </div>
             </div>
-            <p className="text-[0.6875rem] text-[#5A6472]">
-              يجب أن يكون التاريخ لاحقًا لتاريخ الجلسة الحالية ({sessionDate}). عند تحديده تُنشأ جلسة جديدة تلقائيًا. اتركه فارغًا إذا لم يُحدَّد موعد بعد.
-            </p>
+            {laterSession ? (
+              <p className="text-[0.6875rem] text-[#92400E] font-semibold">
+                للقضية جلسة لاحقة مسجلة بتاريخ {formatArabicDate(laterSession.session_date.slice(0, 10))}؛ لذلك لا تُنشأ جلسة تالية جديدة من هنا. إن تغيّر الموعد فعدّل تلك الجلسة.
+              </p>
+            ) : nextDate ? (
+              <p className={`text-[0.6875rem] font-semibold ${
+                validateNextDate({ sessionDate, sessionTime, nextDate, nextTime })
+                  ? 'text-[#A6403A]'
+                  : isCourtOffDay(nextDate) ? 'text-[#92400E]' : 'text-[#17734E]'
+              }`}>
+                {validateNextDate({ sessionDate, sessionTime, nextDate, nextTime })
+                  || `${formatArabicDate(nextDate)}${isCourtOffDay(nextDate) ? ' — يوم عطلة قضائية عادةً' : ''}`}
+              </p>
+            ) : (
+              <p className="text-[0.6875rem] text-[#5A6472]">
+                يجب أن يكون التاريخ لاحقًا لتاريخ الجلسة الحالية ({sessionDate})؛ لا يُسمح بنفس اليوم أو بيوم سابق. عند تحديده تُنشأ جلسة جديدة تلقائيًا. اتركه فارغًا إذا لم يُحدَّد موعد بعد.
+              </p>
+            )}
           </div>
 
           {/* Footer Actions */}
