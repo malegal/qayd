@@ -56,6 +56,25 @@ describe('syncLocalToSupabase', () => {
     expect(await db.pendingOperations.count()).toBe(0);
   });
 
+  it('يرفع deadlines إلى جدول المواعيد السحابي ويحذفها من الطابور', async () => {
+    await db.pendingOperations.add({
+      operation: 'upsert_deadline',
+      data: {
+        id: 'DL-1', office_id: 'o', case_id: 'C1', preset: 'appeal', label: 'استئناف',
+        start_date: '2026-12-02', days: 40, lead_days: 10, due_date: '2027-01-11',
+        completed: false, created_at: '2026-12-02T00:00:00.000Z'
+      },
+      timestamp: 1
+    });
+    const r = await syncLocalToSupabase();
+    expect(r.error).toBeNull();
+    expect(r.synced).toBe(1);
+    expect(mock.calls).toHaveLength(1);
+    expect(mock.calls[0].table).toBe('deadlines');
+    expect(mock.calls[0].payload).toMatchObject({ id: 'DL-1', due_date: '2027-01-11', completed: false });
+    expect(await db.pendingOperations.count()).toBe(0);
+  });
+
   it('عند فشل عملية يؤجّل العمليات اللاحقة لنفس الصف ولا يمنع الصفوف الأخرى', async () => {
     mock.failFor.add('cases:C1');
     await db.pendingOperations.bulkAdd([

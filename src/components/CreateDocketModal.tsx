@@ -632,8 +632,9 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
     const dueDate = addDaysToDate(deadlineStartDate, presetInfo.days);
     const matchedCase = cases.find((c) => c.id === selectedCaseId);
 
+    const deadlineId = `DL-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     await db.deadlines.add({
-      id: `DL-${Date.now()}`,
+      id: deadlineId,
       office_id: OFFICE_INFO.id,
       case_id: selectedCaseId || undefined,
       legal_file_id: matchedCase?.legal_file_id,
@@ -645,8 +646,11 @@ export const CreateDocketModal: React.FC<CreateDocketModalProps> = ({
       due_date: dueDate,
       note: presetInfo.description,
       completed: false,
-      created_at: new Date().toISOString()
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
     });
+    const deadline = await db.deadlines.get(deadlineId);
+    if (deadline) await db.pendingOperations.add({ operation: 'upsert_deadline', data: deadline, timestamp: Date.now() });
 
     onRefreshData();
     onClose();

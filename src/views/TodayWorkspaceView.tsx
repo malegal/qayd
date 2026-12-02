@@ -157,9 +157,13 @@ export const TodayWorkspaceView: React.FC<TodayWorkspaceViewProps> = ({
 
   // Toggle deadline completion
   const handleToggleDeadline = async (deadlineId: string, currentCompleted: boolean) => {
-    await db.deadlines.update(deadlineId, {
-      completed: !currentCompleted,
-      updated_at: new Date().toISOString()
+    await db.transaction('rw', [db.deadlines, db.pendingOperations], async () => {
+      await db.deadlines.update(deadlineId, {
+        completed: !currentCompleted,
+        updated_at: new Date().toISOString()
+      });
+      const updated = await db.deadlines.get(deadlineId);
+      if (updated) await db.pendingOperations.add({ operation: 'update_deadline', data: updated, timestamp: Date.now() });
     });
     onRefreshData();
   };

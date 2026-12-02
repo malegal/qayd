@@ -89,6 +89,10 @@ const FINANCIAL_SYNC_COLUMNS = new Set([
 const DOCUMENT_SYNC_COLUMNS = new Set([
   'id', 'office_id', 'case_id', 'office_file_id', 'name', 'local_path', 'operation', 'created_at'
 ]);
+const DEADLINE_SYNC_COLUMNS = new Set([
+  'id', 'office_id', 'case_id', 'legal_file_id', 'preset', 'label', 'start_date', 'days',
+  'lead_days', 'due_date', 'note', 'completed', 'cancelled', 'appeal_info', 'created_at', 'updated_at'
+]);
 function pick(obj: any, cols: Set<string>) {
   const out: any = {};
   for (const [k, v] of Object.entries(obj || {})) if (cols.has(k)) out[k] = v;
@@ -147,12 +151,14 @@ const TABLE_FOR_OP: Record<string, string> = {
   insert_financial_transaction: 'financial_transactions',
   update_financial_transaction: 'financial_transactions',
   insert_file_document: 'file_documents',
-  update_file_document: 'file_documents'
+  update_file_document: 'file_documents',
+  upsert_deadline: 'deadlines',
+  update_deadline: 'deadlines'
 };
 
 const CONFLICT_FOR_TABLE: Record<string, string> = {
   legal_files: 'id', cases: 'id', sessions: 'id', case_parties: 'id', fees: 'case_id',
-  payments: 'id', expenses: 'id', financial_transactions: 'id', file_documents: 'id'
+  payments: 'id', expenses: 'id', financial_transactions: 'id', file_documents: 'id', deadlines: 'id'
 };
 
 function mapPayloadForTable(table: string, source: any) {
@@ -175,6 +181,7 @@ function mapPayloadForTable(table: string, source: any) {
     if (source.file_path && !payload.local_path) payload.local_path = source.file_path;
     return payload;
   }
+  if (table === 'deadlines') return pick(source, DEADLINE_SYNC_COLUMNS);
   return source;
 }
 

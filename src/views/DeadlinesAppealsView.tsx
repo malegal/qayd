@@ -57,6 +57,7 @@ export const DeadlinesAppealsView: React.FC<DeadlinesAppealsViewProps> = ({
     // 1. Update the deadline as appealed
     await db.deadlines.update(appealingDeadline.id, {
       completed: true,
+      updated_at: new Date().toISOString(),
       appeal_info: {
         report_date: getTodayDateString(),
         number: appealNumber.trim(),
@@ -65,6 +66,8 @@ export const DeadlinesAppealsView: React.FC<DeadlinesAppealsViewProps> = ({
         session_date: appealFirstSession || undefined
       }
     });
+    const updatedDeadline = await db.deadlines.get(appealingDeadline.id);
+    if (updatedDeadline) await db.pendingOperations.add({ operation: 'update_deadline', data: updatedDeadline, timestamp: Date.now() });
 
     // 2. If connected to a file, add an Appeal stage to cases
     if (appealingDeadline.legal_file_id) {
@@ -130,9 +133,14 @@ export const DeadlinesAppealsView: React.FC<DeadlinesAppealsViewProps> = ({
   };
 
   const handleCancelAppeal = async (deadlineId: string) => {
-    await db.deadlines.update(deadlineId, {
-      completed: true,
-      cancelled: true
+    await db.transaction('rw', [db.deadlines, db.pendingOperations], async () => {
+      await db.deadlines.update(deadlineId, {
+        completed: true,
+        cancelled: true,
+        updated_at: new Date().toISOString()
+      });
+      const updated = await db.deadlines.get(deadlineId);
+      if (updated) await db.pendingOperations.add({ operation: 'update_deadline', data: updated, timestamp: Date.now() });
     });
     onRefreshData();
   };
